@@ -2,38 +2,31 @@ package engine
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 	"sync"
 )
 
 type Engine struct {
+	logger  *slog.Logger
 	mu      sync.RWMutex
 	indices map[string]*Index
 }
 
 func New() *Engine {
-	return &Engine{indices: make(map[string]*Index)}
+	return &Engine{
+		logger:  slog.Default().With("module", "engine"),
+		indices: make(map[string]*Index),
+	}
+}
+
+func (e *Engine) logIndex(ctx context.Context, msg string, idx *Index) {
+	e.logger.InfoContext(ctx, msg, slog.Group("index", "name", idx.Name, "uuid", idx.UUID))
 }
 
 func (e *Engine) CreateIndex(ctx context.Context, name string) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	e.mu.Lock()
-	defer e.mu.Unlock()
-
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if idx, exists := e.indices[name]; exists {
-		return indexAlreadyExists(idx)
-	}
-	idx, err := newValidatedIndex(name)
-	if err != nil {
-		return err
-	}
-	e.indices[name] = idx
-	return nil
+	_, err := e.createIndex(ctx, name, true, nil)
+	return err
 }
 
 func newValidatedIndex(name string) (*Index, error) {
@@ -70,13 +63,20 @@ func (e *Engine) DeleteIndex(ctx context.Context, name string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	var deleted *Index
 	e.mu.Lock()
-	defer e.mu.Unlock()
+	defer func() {
+		e.mu.Unlock()
+		if deleted != nil {
+			e.logIndex(ctx, "index deleted", deleted)
+		}
+	}()
 
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if _, exists := e.indices[name]; !exists {
+	deleted = e.indices[name]
+	if deleted == nil {
 		return indexNotFound(name)
 	}
 	delete(e.indices, name)
@@ -84,26 +84,36 @@ func (e *Engine) DeleteIndex(ctx context.Context, name string) error {
 }
 
 func (e *Engine) GetOrCreateIndex(ctx context.Context, name string) (*Index, error) {
-	return e.getOrCreateIndex(ctx, name, nil)
+	return e.createIndex(ctx, name, false, nil)
 }
 
-// For a new index, finish the first write before publishing the index.
-func (e *Engine) getOrCreateIndex(ctx context.Context, name string, write func(*Index) error) (*Index, error) {
+// Explicit creation rejects existing indices. Otherwise run the write on the
+// existing index, or finish the first write before publishing a new index.
+func (e *Engine) createIndex(ctx context.Context, name string, exclusive bool, write func(*Index) error) (*Index, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	e.mu.RLock()
 	idx := e.indices[name]
+	var created *Index
 	if idx == nil {
 		e.mu.RUnlock()
 		e.mu.Lock()
-		defer e.mu.Unlock()
+		defer func() {
+			e.mu.Unlock()
+			if created != nil {
+				e.logIndex(ctx, "index created", created)
+			}
+		}()
 		idx = e.indices[name]
 	} else {
 		defer e.mu.RUnlock()
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if exclusive && idx != nil {
+		return nil, indexAlreadyExists(idx)
 	}
 	create := idx == nil
 	if create {
@@ -120,6 +130,7 @@ func (e *Engine) getOrCreateIndex(ctx context.Context, name string, write func(*
 	}
 	if create {
 		e.indices[name] = idx
+		created = idx
 	}
 	return idx, nil
 }

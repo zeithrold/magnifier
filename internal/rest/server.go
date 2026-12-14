@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"log/slog"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
@@ -14,10 +15,11 @@ type Server struct {
 
 func NewServer(eng *engine.Engine) *Server {
 	e := echo.New()
+	e.Logger = slog.Default().With("module", "rest")
 	s := &Server{router: e, engine: eng}
 
 	e.HTTPErrorHandler = handleError
-	e.Use(productHeaders)
+	e.Use(requestLogger, productHeaders)
 	e.GET("/", s.info)
 	e.PUT("/:index", s.createIndex)
 	e.GET("/:index", s.getIndex)

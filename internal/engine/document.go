@@ -43,7 +43,7 @@ func (e *Engine) PutDocument(ctx context.Context, index, id string, source json.
 
 func (e *Engine) indexDocument(ctx context.Context, index, id string, source json.RawMessage, autoID bool) (WriteResult, error) {
 	var result WriteResult
-	_, err := e.getOrCreateIndex(ctx, index, func(idx *Index) error {
+	_, err := e.createIndex(ctx, index, false, func(idx *Index) error {
 		idx.mu.Lock()
 		defer idx.mu.Unlock()
 		if err := ctx.Err(); err != nil {
