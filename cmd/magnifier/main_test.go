@@ -2,9 +2,12 @@ package main
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/zeithrold/magnifier/internal/engine"
 )
 
 func checkProductHeaders(t *testing.T, headers http.Header) {
@@ -19,7 +22,7 @@ func checkProductHeaders(t *testing.T, headers http.Header) {
 
 func TestProductHeadersOnNotFound(t *testing.T) {
 	rec := httptest.NewRecorder()
-	newServer().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/missing/route", nil))
+	newServer(engine.New()).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/missing/route", nil))
 
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("expected 404, got %d", rec.Code)
@@ -29,12 +32,17 @@ func TestProductHeadersOnNotFound(t *testing.T) {
 
 func TestInfo(t *testing.T) {
 	rec := httptest.NewRecorder()
-	newServer().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	newServer(engine.New()).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET / returned %d: %s", rec.Code, rec.Body)
+	checkInfoResponse(t, rec.Code, rec.Result().Header, rec.Body)
+}
+
+func checkInfoResponse(t *testing.T, status int, header http.Header, body io.Reader) {
+	t.Helper()
+	if status != http.StatusOK {
+		t.Fatalf("GET / returned %d", status)
 	}
-	checkProductHeaders(t, rec.Result().Header)
+	checkProductHeaders(t, header)
 
 	var info struct {
 		Name        string
@@ -42,7 +50,11 @@ func TestInfo(t *testing.T) {
 		Version     struct{ Number string }
 		Tagline     string
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &info); err != nil {
+	data, err := io.ReadAll(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &info); err != nil {
 		t.Fatal(err)
 	}
 	if info.Name != "magnifier" || info.ClusterName != "magnifier" ||

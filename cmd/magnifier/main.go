@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/labstack/echo/v5"
+	"github.com/zeithrold/magnifier/internal/engine"
 )
 
 const (
@@ -22,15 +23,21 @@ const (
 )
 
 func main() {
-	if err := newServer().Start(defaultAddress); err != nil {
+	eng := engine.New()
+	if err := newServer(eng).Start(defaultAddress); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func newServer() *echo.Echo {
+type handler struct {
+	engine *engine.Engine
+}
+
+func newServer(eng *engine.Engine) *echo.Echo {
+	h := &handler{engine: eng}
 	e := echo.New()
 	e.Use(productHeaders)
-	e.GET("/", info)
+	e.GET("/", h.info)
 	return e
 }
 
@@ -43,7 +50,7 @@ func productHeaders(next echo.HandlerFunc) echo.HandlerFunc {
 	}
 }
 
-func info(c *echo.Context) error {
+func (h *handler) info(c *echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]any{
 		"name":         nodeName,
 		"cluster_name": clusterName,
