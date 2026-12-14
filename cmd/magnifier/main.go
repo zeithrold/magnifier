@@ -36,8 +36,13 @@ type handler struct {
 func newServer(eng *engine.Engine) *echo.Echo {
 	h := &handler{engine: eng}
 	e := echo.New()
+	e.HTTPErrorHandler = handleError
 	e.Use(productHeaders)
 	e.GET("/", h.info)
+	e.PUT("/:index", h.createIndex)
+	e.GET("/:index", h.getIndex)
+	e.HEAD("/:index", h.indexExists)
+	e.DELETE("/:index", h.deleteIndex)
 	return e
 }
 

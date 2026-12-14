@@ -1,13 +1,18 @@
 package engine
 
 import (
-	"errors"
+	"strings"
 	"sync"
 )
 
-var (
-	ErrIndexAlreadyExists = errors.New("index already exists")
-	ErrIndexNotFound      = errors.New("index not found")
+type Error string
+
+func (e Error) Error() string { return string(e) }
+
+const (
+	ErrIndexAlreadyExists Error = "index already exists"
+	ErrIndexNotFound      Error = "index not found"
+	ErrInvalidIndexName   Error = "invalid index name"
 )
 
 type Engine struct {
@@ -20,6 +25,12 @@ func New() *Engine {
 }
 
 func (e *Engine) CreateIndex(name string) error {
+	if name == "" || len(name) > 255 || name == "." || name == ".." ||
+		strings.IndexByte("-_+", name[0]) >= 0 || strings.ContainsAny(name, `\/*?"<>| ,#:`) ||
+		name != strings.ToLower(name) {
+		return ErrInvalidIndexName
+	}
+
 	e.mu.Lock()
 	defer e.mu.Unlock()
 

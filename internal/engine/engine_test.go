@@ -1,6 +1,27 @@
 package engine
 
-import "testing"
+import (
+	"encoding/base64"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestIndexMetadata(t *testing.T) {
+	before := time.Now()
+	idx := NewIndex("articles")
+	if idx.CreatedAt.Before(before) || idx.CreatedAt.After(time.Now()) {
+		t.Errorf("unexpected creation time: %v", idx.CreatedAt)
+	}
+
+	id, err := base64.RawURLEncoding.Strict().DecodeString(idx.UUID)
+	if err != nil || len(idx.UUID) != 22 || len(id) != 16 {
+		t.Fatalf("invalid base64url UUID: %q", idx.UUID)
+	}
+	if id[6]>>4 != 4 || id[8]>>6 != 2 {
+		t.Errorf("expected UUID v4, got %x", id)
+	}
+}
 
 func TestIndexLifecycle(t *testing.T) {
 	e := New()
@@ -26,6 +47,16 @@ func TestIndexLifecycle(t *testing.T) {
 	if err := e.DeleteIndex("articles"); err != ErrIndexNotFound {
 		t.Fatalf("repeat deletion: %v", err)
 	}
+	if err := e.CreateIndex("articles"); err != nil {
+		t.Fatal(err)
+	}
+	recreated, err := e.GetIndex("articles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recreated.UUID == idx.UUID {
+		t.Errorf("recreated index reused UUID %q", idx.UUID)
+	}
 }
 
 func TestConcurrentCreateIndex(t *testing.T) {
@@ -47,5 +78,19 @@ func TestConcurrentCreateIndex(t *testing.T) {
 	}
 	if created != 1 {
 		t.Fatalf("got %d successful creates, want 1", created)
+	}
+}
+
+func TestIndexNames(t *testing.T) {
+	e := New()
+	for _, name := range []string{"", ".", "..", "_a", "-a", "+a", "A", "a b", "a:b", "a/b", "a,b", "a*", strings.Repeat("中", 86)} {
+		if err := e.CreateIndex(name); err != ErrInvalidIndexName {
+			t.Errorf("CreateIndex(%q): %v", name, err)
+		}
+	}
+	for _, name := range []string{"logs-2026.01", "a_b+c", strings.Repeat("中", 85)} {
+		if err := e.CreateIndex(name); err != nil {
+			t.Errorf("CreateIndex(%q): %v", name, err)
+		}
 	}
 }
