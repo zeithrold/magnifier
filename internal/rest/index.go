@@ -31,11 +31,11 @@ func checkIndexConfig(body io.Reader) error {
 	if err := dec.Decode(&config); err == io.EOF {
 		return nil
 	} else if err != nil || config == nil || dec.Decode(new(json.RawMessage)) != io.EOF {
-		return errInvalidConfig
+		return illegalArgument("expected a single JSON object for index configuration")
 	}
 	for key, value := range config {
 		if (key != "settings" && key != "mappings" && key != "aliases") || value == nil || len(value) != 0 {
-			return errUnsupportedConfig
+			return illegalArgument("only empty settings, mappings and aliases are supported")
 		}
 	}
 	return nil

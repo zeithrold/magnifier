@@ -28,9 +28,6 @@ const (
 	ResultUpdated  = "updated"
 	ResultDeleted  = "deleted"
 	ResultNotFound = "not_found"
-
-	ErrDocumentNotFound Error = "document not found"
-	ErrDocIDExhausted   Error = "document ID space exhausted"
 )
 
 // CreateDocument stores a new document with a generated external ID.
@@ -57,7 +54,7 @@ func (idx *Index) PutDocument(id string, source json.RawMessage) (WriteResult, e
 
 func (idx *Index) putDocumentLocked(id string, source json.RawMessage) (WriteResult, error) {
 	if idx.nextDocID > math.MaxUint32 {
-		return WriteResult{}, ErrDocIDExhausted
+		return WriteResult{}, idx.docIDExhausted()
 	}
 
 	result := WriteResult{ID: id, Version: 1, SeqNo: idx.nextSeqNo, Result: ResultCreated}
@@ -88,7 +85,7 @@ func (idx *Index) GetDocument(id string) (Document, error) {
 
 	docID, ok := idx.ids[id]
 	if !ok {
-		return Document{}, ErrDocumentNotFound
+		return Document{}, idx.documentNotFound(id)
 	}
 	doc := *idx.documents[docID]
 	doc.Source = bytes.Clone(doc.Source)

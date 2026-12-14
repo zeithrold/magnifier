@@ -3,6 +3,7 @@ package rest
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"mime"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	"github.com/zeithrold/magnifier/internal/engine"
+	"github.com/zeithrold/magnifier/internal/exception"
 )
 
 const (
@@ -21,18 +23,24 @@ const (
 func readDocument(r *http.Request) (json.RawMessage, error) {
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || (media != "application/json" && media != "application/vnd.elasticsearch+json") {
-		return nil, errUnsupportedMedia
+		return nil, &exception.Exception{
+			Kind: errUnsupportedMedia, Status: http.StatusUnsupportedMediaType,
+			Reason: "expected a JSON content type", Cause: err,
+		}
 	}
 	source, err := io.ReadAll(io.LimitReader(r.Body, maxDocumentBytes+1))
 	if err != nil {
-		return nil, errInvalidDocument
+		return nil, invalidDocument(err)
 	}
 	if len(source) > maxDocumentBytes {
-		return nil, errDocumentTooLarge
+		return nil, &exception.Exception{
+			Kind: errDocumentTooLarge, Status: http.StatusRequestEntityTooLarge,
+			Reason: "document exceeds 100 MiB",
+		}
 	}
 	data := bytes.TrimSpace(source)
 	if len(data) == 0 || data[0] != '{' || !utf8.Valid(source) || !json.Valid(source) {
-		return nil, errInvalidDocument
+		return nil, invalidDocument(nil)
 	}
 	return source, nil
 }
@@ -46,7 +54,7 @@ func unsupportedWrite(r *http.Request) bool {
 
 func (s *Server) indexDocument(c *echo.Context) error {
 	if unsupportedWrite(c.Request()) {
-		return errUnsupportedWrite
+		return unsupportedWriteError()
 	}
 	source, err := readDocument(c.Request())
 	if err != nil {
@@ -71,7 +79,7 @@ func (s *Server) indexDocument(c *echo.Context) error {
 
 func (s *Server) deleteDocument(c *echo.Context) error {
 	if unsupportedWrite(c.Request()) {
-		return errUnsupportedWrite
+		return unsupportedWriteError()
 	}
 	idx, err := s.engine.GetIndex(c.Param("index"))
 	if err != nil {
@@ -113,7 +121,7 @@ func (s *Server) getDocument(c *echo.Context) error {
 		return c.NoContent(http.StatusOK)
 	}
 	doc, err := idx.GetDocument(id)
-	if err == engine.ErrDocumentNotFound {
+	if errors.Is(err, engine.ErrDocumentNotFound) {
 		return c.JSON(http.StatusNotFound, map[string]any{"_index": idx.Name, "_id": id, "found": false})
 	}
 	if err != nil {

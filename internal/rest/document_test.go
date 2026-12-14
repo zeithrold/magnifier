@@ -2,6 +2,7 @@ package rest
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http/httptest"
 	"strings"
@@ -130,7 +131,7 @@ func TestDocumentValidationBeforeIndexCreation(t *testing.T) {
 			t.Fatalf("%s %s: got %d", tc.method, tc.path, rec.Code)
 		}
 	}
-	if _, err := eng.GetIndex("articles"); err != engine.ErrIndexNotFound {
+	if _, err := eng.GetIndex("articles"); !errors.Is(err, engine.ErrIndexNotFound) {
 		t.Fatal("unexpected automatic index creation")
 	}
 }

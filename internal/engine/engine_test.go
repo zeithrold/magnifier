@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/base64"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -35,16 +36,16 @@ func TestIndexLifecycle(t *testing.T) {
 	if idx.Name != "articles" || idx.ids == nil || idx.documents == nil {
 		t.Fatalf("unexpected index: %+v", idx)
 	}
-	if _, err := New().GetIndex("articles"); err != ErrIndexNotFound {
+	if _, err := New().GetIndex("articles"); !errors.Is(err, ErrIndexNotFound) {
 		t.Fatalf("lookup in separate engine: %v", err)
 	}
 	if err := e.DeleteIndex("articles"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.GetIndex("articles"); err != ErrIndexNotFound {
+	if _, err := e.GetIndex("articles"); !errors.Is(err, ErrIndexNotFound) {
 		t.Fatalf("lookup after deletion: %v", err)
 	}
-	if err := e.DeleteIndex("articles"); err != ErrIndexNotFound {
+	if err := e.DeleteIndex("articles"); !errors.Is(err, ErrIndexNotFound) {
 		t.Fatalf("repeat deletion: %v", err)
 	}
 	if err := e.CreateIndex("articles"); err != nil {
@@ -68,10 +69,10 @@ func TestConcurrentCreateIndex(t *testing.T) {
 	}
 	created := 0
 	for range workers {
-		switch err := <-results; err {
-		case nil:
+		switch err := <-results; {
+		case err == nil:
 			created++
-		case ErrIndexAlreadyExists:
+		case errors.Is(err, ErrIndexAlreadyExists):
 		default:
 			t.Errorf("unexpected error: %v", err)
 		}
@@ -84,7 +85,7 @@ func TestConcurrentCreateIndex(t *testing.T) {
 func TestIndexNames(t *testing.T) {
 	e := New()
 	for _, name := range []string{"", ".", "..", "_a", "-a", "+a", "A", "a b", "a:b", "a/b", "a,b", "a*", strings.Repeat("中", 86)} {
-		if err := e.CreateIndex(name); err != ErrInvalidIndexName {
+		if err := e.CreateIndex(name); !errors.Is(err, ErrInvalidIndexName) {
 			t.Errorf("CreateIndex(%q): %v", name, err)
 		}
 	}
@@ -97,7 +98,7 @@ func TestIndexNames(t *testing.T) {
 
 func TestGetOrCreateIndex(t *testing.T) {
 	e := New()
-	if idx, err := e.GetOrCreateIndex("Invalid"); idx != nil || err != ErrInvalidIndexName {
+	if idx, err := e.GetOrCreateIndex("Invalid"); idx != nil || !errors.Is(err, ErrInvalidIndexName) {
 		t.Fatalf("invalid name: %v, %v", idx, err)
 	}
 

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"errors"
 	"math"
 	"sync"
 	"testing"
@@ -39,7 +40,7 @@ func TestDocumentLifecycle(t *testing.T) {
 	if got := idx.DeleteDocument("a"); got != (WriteResult{"a", 3, 3, ResultDeleted}) {
 		t.Fatalf("delete: %+v", got)
 	}
-	if _, err := idx.GetDocument("a"); err != ErrDocumentNotFound {
+	if _, err := idx.GetDocument("a"); !errors.Is(err, ErrDocumentNotFound) {
 		t.Fatalf("get after delete: %v", err)
 	}
 	if got := idx.DeleteDocument("a"); got.Result != ResultNotFound || got.SeqNo != 4 {
@@ -57,7 +58,7 @@ func TestDocIDExhaustion(t *testing.T) {
 	if _, err := idx.PutDocument("a", []byte("{}")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := idx.PutDocument("a", []byte("{}")); err != ErrDocIDExhausted {
+	if _, err := idx.PutDocument("a", []byte("{}")); !errors.Is(err, ErrDocIDExhausted) {
 		t.Fatalf("expected exhausted DocIDs, got %v", err)
 	}
 	if doc, err := idx.GetDocument("a"); err != nil || doc.Version != 1 {

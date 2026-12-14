@@ -1,18 +1,9 @@
 package engine
 
 import (
+	"errors"
 	"strings"
 	"sync"
-)
-
-type Error string
-
-func (e Error) Error() string { return string(e) }
-
-const (
-	ErrIndexAlreadyExists Error = "index already exists"
-	ErrIndexNotFound      Error = "index not found"
-	ErrInvalidIndexName   Error = "invalid index name"
 )
 
 type Engine struct {
@@ -30,13 +21,13 @@ func (e *Engine) CreateIndex(name string) error {
 }
 
 func (e *Engine) GetOrCreateIndex(name string) (*Index, error) {
-	if idx, err := e.GetIndex(name); err != ErrIndexNotFound {
+	if idx, err := e.GetIndex(name); !errors.Is(err, ErrIndexNotFound) {
 		return idx, err
 	}
 
 	// Another writer may have created the index since the lookup.
 	idx, err := e.createIndex(name)
-	if err == ErrIndexAlreadyExists {
+	if errors.Is(err, ErrIndexAlreadyExists) {
 		return idx, nil
 	}
 	return idx, err
@@ -46,14 +37,14 @@ func (e *Engine) createIndex(name string) (*Index, error) {
 	if name == "" || len(name) > 255 || name == "." || name == ".." ||
 		strings.IndexByte("-_+", name[0]) >= 0 || strings.ContainsAny(name, `\/*?"<>| ,#:`) ||
 		name != strings.ToLower(name) {
-		return nil, ErrInvalidIndexName
+		return nil, invalidIndexName(name)
 	}
 
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
 	if idx, exists := e.indices[name]; exists {
-		return idx, ErrIndexAlreadyExists
+		return idx, indexAlreadyExists(idx)
 	}
 	idx := NewIndex(name)
 	e.indices[name] = idx
@@ -67,7 +58,7 @@ func (e *Engine) GetIndex(name string) (*Index, error) {
 
 	index, exists := e.indices[name]
 	if !exists {
-		return nil, ErrIndexNotFound
+		return nil, indexNotFound(name)
 	}
 	return index, nil
 }
@@ -77,7 +68,7 @@ func (e *Engine) DeleteIndex(name string) error {
 	defer e.mu.Unlock()
 
 	if _, exists := e.indices[name]; !exists {
-		return ErrIndexNotFound
+		return indexNotFound(name)
 	}
 	delete(e.indices, name)
 	return nil
