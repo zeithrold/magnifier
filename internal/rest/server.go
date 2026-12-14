@@ -23,6 +23,12 @@ func NewServer(eng *engine.Engine) *Server {
 	e.GET("/:index", s.getIndex)
 	e.HEAD("/:index", s.indexExists)
 	e.DELETE("/:index", s.deleteIndex)
+
+	e.PUT("/:index/_doc/:id", s.indexDocument)
+	e.POST("/:index/_doc", s.indexDocument)
+	e.GET("/:index/_doc/:id", s.getDocument)
+	e.HEAD("/:index/_doc/:id", s.getDocument)
+	e.DELETE("/:index/_doc/:id", s.deleteDocument)
 	return s
 }
 

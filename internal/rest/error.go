@@ -9,6 +9,11 @@ import (
 )
 
 const (
+	errInvalidDocument  engine.Error = "expected a single JSON object as document source"
+	errUnsupportedMedia engine.Error = "expected a JSON content type"
+	errDocumentTooLarge engine.Error = "document exceeds 100 MiB"
+	errUnsupportedWrite engine.Error = "conditional writes and custom operation types are not supported"
+
 	errInvalidConfig     engine.Error = "expected a single JSON object for index configuration"
 	errUnsupportedConfig engine.Error = "only empty settings, mappings and aliases are supported"
 )
@@ -28,7 +33,15 @@ func handleError(c *echo.Context, err error) {
 	case engine.ErrInvalidIndexName:
 		kind = "invalid_index_name_exception"
 		reason = fmt.Sprintf("Invalid index name [%s]", name)
-	case errInvalidConfig, errUnsupportedConfig:
+	case errInvalidDocument:
+		kind, reason = "mapper_parsing_exception", err.Error()
+	case errUnsupportedMedia:
+		status = http.StatusUnsupportedMediaType
+		kind, reason = "content_type_exception", err.Error()
+	case errDocumentTooLarge:
+		status = http.StatusRequestEntityTooLarge
+		kind, reason = "content_too_long_exception", err.Error()
+	case errInvalidConfig, errUnsupportedConfig, errUnsupportedWrite:
 		kind = "illegal_argument_exception"
 		reason = err.Error()
 	default:
