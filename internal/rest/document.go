@@ -53,6 +53,9 @@ func unsupportedWrite(r *http.Request) bool {
 }
 
 func (s *Server) indexDocument(c *echo.Context) error {
+	if err := c.Request().Context().Err(); err != nil {
+		return err
+	}
 	if unsupportedWrite(c.Request()) {
 		return unsupportedWriteError()
 	}
@@ -60,32 +63,30 @@ func (s *Server) indexDocument(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	idx, err := s.engine.GetOrCreateIndex(c.Param("index"))
-	if err != nil {
-		return err
-	}
-
+	ctx := c.Request().Context()
+	index := c.Param("index")
 	var result engine.WriteResult
 	if c.Request().Method == http.MethodPost {
-		result, err = idx.CreateDocument(source)
+		result, err = s.engine.CreateDocument(ctx, index, source)
 	} else {
-		result, err = idx.PutDocument(c.Param("id"), source)
+		result, err = s.engine.PutDocument(ctx, index, c.Param("id"), source)
 	}
 	if err != nil {
 		return err
 	}
-	return writeDocumentResult(c, idx.Name, result)
+	return writeDocumentResult(c, index, result)
 }
 
 func (s *Server) deleteDocument(c *echo.Context) error {
 	if unsupportedWrite(c.Request()) {
 		return unsupportedWriteError()
 	}
-	idx, err := s.engine.GetIndex(c.Param("index"))
+	index := c.Param("index")
+	result, err := s.engine.DeleteDocument(c.Request().Context(), index, c.Param("id"))
 	if err != nil {
 		return err
 	}
-	return writeDocumentResult(c, idx.Name, idx.DeleteDocument(c.Param("id")))
+	return writeDocumentResult(c, index, result)
 }
 
 func writeDocumentResult(c *echo.Context, index string, result engine.WriteResult) error {
@@ -109,26 +110,28 @@ func writeDocumentResult(c *echo.Context, index string, result engine.WriteResul
 }
 
 func (s *Server) getDocument(c *echo.Context) error {
-	idx, err := s.engine.GetIndex(c.Param("index"))
-	if err != nil {
-		return err
-	}
+	ctx := c.Request().Context()
+	index := c.Param("index")
 	id := c.Param("id")
 	if c.Request().Method == http.MethodHead {
-		if !idx.HasDocument(id) {
+		exists, err := s.engine.HasDocument(ctx, index, id)
+		if err != nil {
+			return err
+		}
+		if !exists {
 			return c.NoContent(http.StatusNotFound)
 		}
 		return c.NoContent(http.StatusOK)
 	}
-	doc, err := idx.GetDocument(id)
+	doc, err := s.engine.GetDocument(ctx, index, id)
 	if errors.Is(err, engine.ErrDocumentNotFound) {
-		return c.JSON(http.StatusNotFound, map[string]any{"_index": idx.Name, "_id": id, "found": false})
+		return c.JSON(http.StatusNotFound, map[string]any{"_index": index, "_id": id, "found": false})
 	}
 	if err != nil {
 		return err
 	}
 	return c.JSON(http.StatusOK, map[string]any{
-		"_index":        idx.Name,
+		"_index":        index,
 		"_id":           id,
 		"found":         true,
 		"_version":      doc.Version,

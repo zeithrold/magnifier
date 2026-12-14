@@ -174,7 +174,7 @@ func TestCreateIndexRequest(t *testing.T) {
 				t.Fatalf("unexpected status %d: %s", rec.Code, rec.Body)
 			}
 			checkIndexError(t, rec.Body.Bytes(), 400, tc.kind)
-			if _, err := eng.GetIndex(tc.name); !errors.Is(err, engine.ErrIndexNotFound) {
+			if _, err := eng.GetIndex(t.Context(), tc.name); !errors.Is(err, engine.ErrIndexNotFound) {
 				t.Fatal("invalid request created an index")
 			}
 		})

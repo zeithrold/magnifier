@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"net/http"
@@ -10,6 +11,8 @@ import (
 )
 
 const (
+	errTaskCancelled    exception.Kind = "task_cancelled_exception"
+	errTimeout          exception.Kind = "timeout_exception"
 	errIllegalArgument  exception.Kind = "illegal_argument_exception"
 	errInvalidDocument  exception.Kind = "mapper_parsing_exception"
 	errUnsupportedMedia exception.Kind = "content_type_exception"
@@ -34,7 +37,13 @@ func invalidDocument(cause error) *exception.Exception {
 
 func handleError(c *echo.Context, err error) {
 	var ex *exception.Exception
-	if !errors.As(err, &ex) {
+	switch {
+	case errors.Is(err, context.Canceled):
+		// 499 denotes a client closing a request before the response is ready.
+		ex = &exception.Exception{Kind: errTaskCancelled, Status: 499, Reason: "request canceled"}
+	case errors.Is(err, context.DeadlineExceeded):
+		ex = &exception.Exception{Kind: errTimeout, Status: http.StatusRequestTimeout, Reason: "request deadline exceeded"}
+	case !errors.As(err, &ex):
 		echo.DefaultHTTPErrorHandler(false)(c, err)
 		return
 	}

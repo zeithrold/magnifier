@@ -13,7 +13,7 @@ import (
 )
 
 func TestWrappedEngineError(t *testing.T) {
-	_, err := engine.New().GetIndex("articles")
+	_, err := engine.New().GetIndex(t.Context(), "articles")
 	server := NewServer(engine.New())
 	server.router.GET("/test/error", func(*echo.Context) error {
 		return fmt.Errorf("lookup failed: %w", err)

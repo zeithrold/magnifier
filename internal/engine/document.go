@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"math"
 	"time"
@@ -31,25 +32,36 @@ const (
 )
 
 // CreateDocument stores a new document with a generated external ID.
-func (idx *Index) CreateDocument(source json.RawMessage) (WriteResult, error) {
-	idx.mu.Lock()
-	defer idx.mu.Unlock()
-
-	for {
-		id := documentIDs.next(time.Now().UnixMilli())
-		if _, exists := idx.ids[id]; exists {
-			continue // A caller may have supplied this ID explicitly.
-		}
-		return idx.putDocumentLocked(id, source)
-	}
+func (e *Engine) CreateDocument(ctx context.Context, index string, source json.RawMessage) (WriteResult, error) {
+	return e.indexDocument(ctx, index, "", source, true)
 }
 
 // PutDocument replaces the entire source.
-func (idx *Index) PutDocument(id string, source json.RawMessage) (WriteResult, error) {
-	idx.mu.Lock()
-	defer idx.mu.Unlock()
+func (e *Engine) PutDocument(ctx context.Context, index, id string, source json.RawMessage) (WriteResult, error) {
+	return e.indexDocument(ctx, index, id, source, false)
+}
 
-	return idx.putDocumentLocked(id, source)
+func (e *Engine) indexDocument(ctx context.Context, index, id string, source json.RawMessage, autoID bool) (WriteResult, error) {
+	var result WriteResult
+	_, err := e.getOrCreateIndex(ctx, index, func(idx *Index) error {
+		idx.mu.Lock()
+		defer idx.mu.Unlock()
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if autoID {
+			for {
+				id = documentIDs.next(time.Now().UnixMilli())
+				if _, exists := idx.ids[id]; !exists {
+					break
+				}
+			}
+		}
+		var err error
+		result, err = idx.putDocumentLocked(id, source)
+		return err
+	})
+	return result, err
 }
 
 func (idx *Index) putDocumentLocked(id string, source json.RawMessage) (WriteResult, error) {
@@ -72,16 +84,30 @@ func (idx *Index) putDocumentLocked(id string, source json.RawMessage) (WriteRes
 	return result, nil
 }
 
-func (idx *Index) HasDocument(id string) bool {
+func (e *Engine) HasDocument(ctx context.Context, index, id string) (bool, error) {
+	idx, err := e.GetIndex(ctx, index)
+	if err != nil {
+		return false, err
+	}
 	idx.mu.RLock()
 	defer idx.mu.RUnlock()
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
 	_, ok := idx.ids[id]
-	return ok
+	return ok, nil
 }
 
-func (idx *Index) GetDocument(id string) (Document, error) {
+func (e *Engine) GetDocument(ctx context.Context, index, id string) (Document, error) {
+	idx, err := e.GetIndex(ctx, index)
+	if err != nil {
+		return Document{}, err
+	}
 	idx.mu.RLock()
 	defer idx.mu.RUnlock()
+	if err := ctx.Err(); err != nil {
+		return Document{}, err
+	}
 
 	docID, ok := idx.ids[id]
 	if !ok {
@@ -93,10 +119,23 @@ func (idx *Index) GetDocument(id string) (Document, error) {
 }
 
 // DeleteDocument records a write even when the document is already absent.
-func (idx *Index) DeleteDocument(id string) WriteResult {
+func (e *Engine) DeleteDocument(ctx context.Context, index, id string) (WriteResult, error) {
+	if err := ctx.Err(); err != nil {
+		return WriteResult{}, err
+	}
+	// Keep the index registered until the mutation completes, as for indexing.
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	idx, err := e.lookupIndexLocked(index)
+	if err != nil {
+		return WriteResult{}, err
+	}
 	idx.mu.Lock()
 	defer idx.mu.Unlock()
 
+	if err := ctx.Err(); err != nil {
+		return WriteResult{}, err
+	}
 	result := WriteResult{ID: id, Version: 1, SeqNo: idx.nextSeqNo, Result: ResultNotFound}
 	idx.nextSeqNo++
 	if docID, ok := idx.ids[id]; ok {
@@ -105,5 +144,5 @@ func (idx *Index) DeleteDocument(id string) WriteResult {
 		delete(idx.ids, id)
 		delete(idx.documents, docID)
 	}
-	return result
+	return result, nil
 }

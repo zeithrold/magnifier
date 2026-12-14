@@ -131,7 +131,7 @@ func TestDocumentValidationBeforeIndexCreation(t *testing.T) {
 			t.Fatalf("%s %s: got %d", tc.method, tc.path, rec.Code)
 		}
 	}
-	if _, err := eng.GetIndex("articles"); !errors.Is(err, engine.ErrIndexNotFound) {
+	if _, err := eng.GetIndex(t.Context(), "articles"); !errors.Is(err, engine.ErrIndexNotFound) {
 		t.Fatal("unexpected automatic index creation")
 	}
 }

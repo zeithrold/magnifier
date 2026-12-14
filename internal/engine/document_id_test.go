@@ -32,20 +32,21 @@ func TestDocumentIDClockRollbackAndWrap(t *testing.T) {
 }
 
 func TestConcurrentCreateDocument(t *testing.T) {
-	indices := []*Index{NewIndex("a"), NewIndex("b")}
+	e := New()
+	indices := []string{"a", "b"}
 	const count = 256
 	ids := make(chan string, count)
 	var wg sync.WaitGroup
 	for i := range count {
 		idx := indices[i%len(indices)]
 		wg.Go(func() {
-			result, err := idx.CreateDocument([]byte("{}"))
+			result, err := e.CreateDocument(t.Context(), idx, []byte("{}"))
 			if err != nil {
 				t.Error(err)
 				return
 			}
 			id := result.ID
-			doc, err := idx.GetDocument(id)
+			doc, err := e.GetDocument(t.Context(), idx, id)
 			if err != nil || doc.ID != id || doc.SeqNo != result.SeqNo || doc.Version != 1 || string(doc.Source) != "{}" {
 				t.Errorf("get %q: %+v, error %v", id, doc, err)
 			}
