@@ -1,11 +1,11 @@
 package rest
 
 import (
-	"log/slog"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
 	"github.com/zeithrold/magnifier/internal/engine"
+	"github.com/zeithrold/magnifier/internal/logging"
 )
 
 type Server struct {
@@ -15,7 +15,7 @@ type Server struct {
 
 func NewServer(eng *engine.Engine) *Server {
 	e := echo.New()
-	e.Logger = slog.Default().With("module", "rest")
+	e.Logger = logging.Module("rest")
 	s := &Server{router: e, engine: eng}
 
 	e.HTTPErrorHandler = handleError

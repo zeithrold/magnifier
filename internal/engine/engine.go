@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+
+	"github.com/zeithrold/magnifier/internal/logging"
 )
 
 type Engine struct {
@@ -15,7 +17,7 @@ type Engine struct {
 
 func New() *Engine {
 	return &Engine{
-		logger:  slog.Default().With("module", "engine"),
+		logger:  logging.Module("engine"),
 		indices: make(map[string]*Index),
 	}
 }
