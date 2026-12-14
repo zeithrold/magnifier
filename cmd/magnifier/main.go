@@ -8,8 +8,10 @@ import (
 )
 
 const (
-	headerElasticProduct = "X-Elastic-Product"
-	elasticProductName   = "Elasticsearch"
+	headerElasticProduct   = "X-Elastic-Product"
+	elasticProductName     = "Elasticsearch"
+	headerMagnifierVersion = "X-Magnifier-Version"
+	magnifierVersion       = "0.1.0"
 
 	nodeName             = "magnifier"
 	clusterName          = "magnifier"
@@ -27,14 +29,16 @@ func main() {
 
 func newServer() *echo.Echo {
 	e := echo.New()
-	e.Use(productHeader)
+	e.Use(productHeaders)
 	e.GET("/", info)
 	return e
 }
 
-func productHeader(next echo.HandlerFunc) echo.HandlerFunc {
+func productHeaders(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
-		c.Response().Header().Set(headerElasticProduct, elasticProductName)
+		headers := c.Response().Header()
+		headers.Set(headerElasticProduct, elasticProductName)
+		headers.Set(headerMagnifierVersion, magnifierVersion)
 		return next(c)
 	}
 }

@@ -7,16 +7,24 @@ import (
 	"testing"
 )
 
-func TestProductHeaderOnNotFound(t *testing.T) {
+func checkProductHeaders(t *testing.T, headers http.Header) {
+	t.Helper()
+	if got := headers.Get("X-Elastic-Product"); got != "Elasticsearch" {
+		t.Errorf("X-Elastic-Product = %q", got)
+	}
+	if got := headers.Get("X-Magnifier-Version"); got != "0.1.0" {
+		t.Errorf("X-Magnifier-Version = %q", got)
+	}
+}
+
+func TestProductHeadersOnNotFound(t *testing.T) {
 	rec := httptest.NewRecorder()
 	newServer().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/missing/route", nil))
 
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("expected 404, got %d", rec.Code)
 	}
-	if got := rec.Result().Header.Get("X-Elastic-Product"); got != "Elasticsearch" {
-		t.Errorf("X-Elastic-Product = %q", got)
-	}
+	checkProductHeaders(t, rec.Result().Header)
 }
 
 func TestInfo(t *testing.T) {
@@ -26,9 +34,7 @@ func TestInfo(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET / returned %d: %s", rec.Code, rec.Body)
 	}
-	if got := rec.Result().Header.Get("X-Elastic-Product"); got != "Elasticsearch" {
-		t.Errorf("X-Elastic-Product = %q", got)
-	}
+	checkProductHeaders(t, rec.Result().Header)
 
 	var info struct {
 		Name        string
