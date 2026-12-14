@@ -1,4 +1,4 @@
-package main
+package rest
 
 import (
 	"encoding/json"
@@ -9,12 +9,12 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-func (h *handler) createIndex(c *echo.Context) error {
+func (s *Server) createIndex(c *echo.Context) error {
 	if err := checkIndexConfig(c.Request().Body); err != nil {
 		return err
 	}
 	name := c.Param("index")
-	if err := h.engine.CreateIndex(name); err != nil {
+	if err := s.engine.CreateIndex(name); err != nil {
 		return err
 	}
 	return c.JSON(http.StatusOK, map[string]any{
@@ -41,8 +41,8 @@ func checkIndexConfig(body io.Reader) error {
 	return nil
 }
 
-func (h *handler) getIndex(c *echo.Context) error {
-	idx, err := h.engine.GetIndex(c.Param("index"))
+func (s *Server) getIndex(c *echo.Context) error {
+	idx, err := s.engine.GetIndex(c.Param("index"))
 	if err != nil {
 		return err
 	}
@@ -63,15 +63,15 @@ func (h *handler) getIndex(c *echo.Context) error {
 	})
 }
 
-func (h *handler) indexExists(c *echo.Context) error {
-	if _, err := h.engine.GetIndex(c.Param("index")); err != nil {
+func (s *Server) indexExists(c *echo.Context) error {
+	if _, err := s.engine.GetIndex(c.Param("index")); err != nil {
 		return err
 	}
 	return c.NoContent(http.StatusOK)
 }
 
-func (h *handler) deleteIndex(c *echo.Context) error {
-	if err := h.engine.DeleteIndex(c.Param("index")); err != nil {
+func (s *Server) deleteIndex(c *echo.Context) error {
+	if err := s.engine.DeleteIndex(c.Param("index")); err != nil {
 		return err
 	}
 	return c.JSON(http.StatusOK, map[string]bool{"acknowledged": true})

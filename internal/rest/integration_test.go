@@ -1,4 +1,4 @@
-package main
+package rest
 
 import (
 	"encoding/json"
@@ -15,7 +15,7 @@ import (
 
 func newTestClient(t *testing.T) *elasticsearch.Client {
 	t.Helper()
-	server := httptest.NewServer(newServer(engine.New()))
+	server := httptest.NewServer(NewServer(engine.New()))
 	t.Cleanup(server.Close)
 
 	es, err := elasticsearch.NewClient(elasticsearch.Config{
@@ -162,7 +162,7 @@ func TestCreateIndexRequest(t *testing.T) {
 		t.Run(tc.name+tc.body, func(t *testing.T) {
 			eng := engine.New()
 			rec := httptest.NewRecorder()
-			newServer(eng).ServeHTTP(rec, httptest.NewRequest("PUT", "/"+tc.name, strings.NewReader(tc.body)))
+			NewServer(eng).ServeHTTP(rec, httptest.NewRequest("PUT", "/"+tc.name, strings.NewReader(tc.body)))
 			if tc.kind == "" {
 				if rec.Code != 200 {
 					t.Fatalf("unexpected status %d: %s", rec.Code, rec.Body)
