@@ -32,7 +32,7 @@ func TestIndexLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if idx.Name != "articles" || idx.Documents == nil {
+	if idx.Name != "articles" || idx.ids == nil || idx.documents == nil {
 		t.Fatalf("unexpected index: %+v", idx)
 	}
 	if _, err := New().GetIndex("articles"); err != ErrIndexNotFound {

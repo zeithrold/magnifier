@@ -3,7 +3,7 @@ package engine
 import (
 	"crypto/rand"
 	"encoding/base64"
-	"encoding/json"
+	"sync"
 	"time"
 )
 
@@ -12,7 +12,10 @@ type Index struct {
 	UUID      string
 	CreatedAt time.Time
 
-	Documents map[string]json.RawMessage
+	mu        sync.RWMutex
+	nextDocID uint64 // One past the largest DocID must be representable.
+	ids       map[string]DocID
+	documents map[DocID]*Document
 }
 
 func NewIndex(name string) *Index {
@@ -20,7 +23,8 @@ func NewIndex(name string) *Index {
 		Name:      name,
 		UUID:      newUUID(),
 		CreatedAt: time.Now(),
-		Documents: make(map[string]json.RawMessage),
+		ids:       make(map[string]DocID),
+		documents: make(map[DocID]*Document),
 	}
 }
 
