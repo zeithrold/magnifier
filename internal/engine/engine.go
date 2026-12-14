@@ -25,20 +25,39 @@ func New() *Engine {
 }
 
 func (e *Engine) CreateIndex(name string) error {
+	_, err := e.createIndex(name)
+	return err
+}
+
+func (e *Engine) GetOrCreateIndex(name string) (*Index, error) {
+	if idx, err := e.GetIndex(name); err != ErrIndexNotFound {
+		return idx, err
+	}
+
+	// Another writer may have created the index since the lookup.
+	idx, err := e.createIndex(name)
+	if err == ErrIndexAlreadyExists {
+		return idx, nil
+	}
+	return idx, err
+}
+
+func (e *Engine) createIndex(name string) (*Index, error) {
 	if name == "" || len(name) > 255 || name == "." || name == ".." ||
 		strings.IndexByte("-_+", name[0]) >= 0 || strings.ContainsAny(name, `\/*?"<>| ,#:`) ||
 		name != strings.ToLower(name) {
-		return ErrInvalidIndexName
+		return nil, ErrInvalidIndexName
 	}
 
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
-	if _, exists := e.indices[name]; exists {
-		return ErrIndexAlreadyExists
+	if idx, exists := e.indices[name]; exists {
+		return idx, ErrIndexAlreadyExists
 	}
-	e.indices[name] = NewIndex(name)
-	return nil
+	idx := NewIndex(name)
+	e.indices[name] = idx
+	return idx, nil
 }
 
 // GetIndex returns the shared index. The engine lock only protects the lookup.

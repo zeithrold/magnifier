@@ -94,3 +94,41 @@ func TestIndexNames(t *testing.T) {
 		}
 	}
 }
+
+func TestGetOrCreateIndex(t *testing.T) {
+	e := New()
+	if idx, err := e.GetOrCreateIndex("Invalid"); idx != nil || err != ErrInvalidIndexName {
+		t.Fatalf("invalid name: %v, %v", idx, err)
+	}
+
+	const workers = 16
+	results := make(chan *Index, workers)
+	for range workers {
+		go func() {
+			idx, err := e.GetOrCreateIndex("articles")
+			if err != nil {
+				t.Error(err)
+			}
+			results <- idx
+		}()
+	}
+	first := <-results
+	for range workers - 1 {
+		if idx := <-results; idx != first {
+			t.Fatal("concurrent callers received different indices")
+		}
+	}
+	if first == nil {
+		t.Fatal("missing index")
+	}
+	if _, err := first.PutDocument("a", []byte("{}")); err != nil {
+		t.Fatal(err)
+	}
+	idx, err := e.GetOrCreateIndex("articles")
+	if err != nil || idx != first {
+		t.Fatalf("expected existing index, got %p, %v", idx, err)
+	}
+	if _, err := idx.GetDocument("a"); err != nil {
+		t.Fatal(err)
+	}
+}
