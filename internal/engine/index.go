@@ -13,6 +13,7 @@ type Index struct {
 	CreatedAt time.Time
 
 	mu        sync.RWMutex
+	nextSeqNo int64
 	nextDocID uint64 // One past the largest DocID must be representable.
 	ids       map[string]DocID
 	documents map[DocID]*Document

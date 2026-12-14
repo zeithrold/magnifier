@@ -39,13 +39,14 @@ func TestConcurrentCreateDocument(t *testing.T) {
 	for i := range count {
 		idx := indices[i%len(indices)]
 		wg.Go(func() {
-			id, err := idx.CreateDocument([]byte("{}"))
+			result, err := idx.CreateDocument([]byte("{}"))
 			if err != nil {
 				t.Error(err)
 				return
 			}
+			id := result.ID
 			doc, err := idx.GetDocument(id)
-			if err != nil || doc.ID != id || doc.Version != 1 || string(doc.Source) != "{}" {
+			if err != nil || doc.ID != id || doc.SeqNo != result.SeqNo || doc.Version != 1 || string(doc.Source) != "{}" {
 				t.Errorf("get %q: %+v, error %v", id, doc, err)
 			}
 			ids <- id

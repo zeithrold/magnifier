@@ -12,16 +12,29 @@ type DocID uint32
 type Document struct {
 	ID      string
 	Version int64
+	SeqNo   int64
 	Source  json.RawMessage
 }
 
+type WriteResult struct {
+	ID      string
+	Version int64
+	SeqNo   int64
+	Result  string
+}
+
 const (
+	ResultCreated  = "created"
+	ResultUpdated  = "updated"
+	ResultDeleted  = "deleted"
+	ResultNotFound = "not_found"
+
 	ErrDocumentNotFound Error = "document not found"
 	ErrDocIDExhausted   Error = "document ID space exhausted"
 )
 
-// CreateDocument stores a new document and returns its generated external ID.
-func (idx *Index) CreateDocument(source json.RawMessage) (string, error) {
+// CreateDocument stores a new document with a generated external ID.
+func (idx *Index) CreateDocument(source json.RawMessage) (WriteResult, error) {
 	idx.mu.Lock()
 	defer idx.mu.Unlock()
 
@@ -30,37 +43,43 @@ func (idx *Index) CreateDocument(source json.RawMessage) (string, error) {
 		if _, exists := idx.ids[id]; exists {
 			continue // A caller may have supplied this ID explicitly.
 		}
-		if _, err := idx.putDocumentLocked(id, source); err != nil {
-			return "", err
-		}
-		return id, nil
+		return idx.putDocumentLocked(id, source)
 	}
 }
 
-// PutDocument replaces the entire source and returns the new version.
-func (idx *Index) PutDocument(id string, source json.RawMessage) (int64, error) {
+// PutDocument replaces the entire source.
+func (idx *Index) PutDocument(id string, source json.RawMessage) (WriteResult, error) {
 	idx.mu.Lock()
 	defer idx.mu.Unlock()
 
 	return idx.putDocumentLocked(id, source)
 }
 
-func (idx *Index) putDocumentLocked(id string, source json.RawMessage) (int64, error) {
+func (idx *Index) putDocumentLocked(id string, source json.RawMessage) (WriteResult, error) {
 	if idx.nextDocID > math.MaxUint32 {
-		return 0, ErrDocIDExhausted
+		return WriteResult{}, ErrDocIDExhausted
 	}
 
-	version := int64(1)
+	result := WriteResult{ID: id, Version: 1, SeqNo: idx.nextSeqNo, Result: ResultCreated}
 	if old, ok := idx.ids[id]; ok {
-		version = idx.documents[old].Version + 1
+		result.Version = idx.documents[old].Version + 1
+		result.Result = ResultUpdated
 		delete(idx.documents, old)
 	}
 
 	docID := DocID(idx.nextDocID)
 	idx.nextDocID++
+	idx.nextSeqNo++
 	idx.ids[id] = docID
-	idx.documents[docID] = &Document{ID: id, Version: version, Source: bytes.Clone(source)}
-	return version, nil
+	idx.documents[docID] = &Document{ID: id, Version: result.Version, SeqNo: result.SeqNo, Source: bytes.Clone(source)}
+	return result, nil
+}
+
+func (idx *Index) HasDocument(id string) bool {
+	idx.mu.RLock()
+	defer idx.mu.RUnlock()
+	_, ok := idx.ids[id]
+	return ok
 }
 
 func (idx *Index) GetDocument(id string) (Document, error) {
@@ -76,15 +95,18 @@ func (idx *Index) GetDocument(id string) (Document, error) {
 	return doc, nil
 }
 
-func (idx *Index) DeleteDocument(id string) error {
+// DeleteDocument records a write even when the document is already absent.
+func (idx *Index) DeleteDocument(id string) WriteResult {
 	idx.mu.Lock()
 	defer idx.mu.Unlock()
 
-	docID, ok := idx.ids[id]
-	if !ok {
-		return ErrDocumentNotFound
+	result := WriteResult{ID: id, Version: 1, SeqNo: idx.nextSeqNo, Result: ResultNotFound}
+	idx.nextSeqNo++
+	if docID, ok := idx.ids[id]; ok {
+		result.Version = idx.documents[docID].Version + 1
+		result.Result = ResultDeleted
+		delete(idx.ids, id)
+		delete(idx.documents, docID)
 	}
-	delete(idx.ids, id)
-	delete(idx.documents, docID)
-	return nil
+	return result
 }
