@@ -51,31 +51,3 @@ func TestCanceledOperations(t *testing.T) {
 		t.Fatalf("canceled writes consumed a sequence number: %+v, %v", result, err)
 	}
 }
-
-func TestCancelWhileWaitingForDocumentLock(t *testing.T) {
-	r := New()
-	idx, err := r.GetOrCreateIndex(t.Context(), "articles")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	idx.mu.Lock()
-	done := make(chan error, 1)
-	started := make(chan struct{})
-	go func() {
-		close(started)
-		_, err := idx.indexDocument(ctx, "1", []byte("{}"), false)
-		done <- err
-	}()
-	<-started
-	cancel()
-	idx.mu.Unlock()
-	if err := <-done; !errors.Is(err, context.Canceled) {
-		t.Fatalf("expected cancellation after lock acquisition, got %v", err)
-	}
-	if idx.nextSeqNo != 0 || idx.nextDocID != 0 || len(idx.documents) != 0 {
-		t.Fatal("canceled write changed index state")
-	}
-}

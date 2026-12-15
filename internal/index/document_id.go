@@ -1,4 +1,4 @@
-package indices
+package index
 
 import (
 	"crypto/rand"

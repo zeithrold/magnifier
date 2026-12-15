@@ -1,4 +1,5 @@
-package indices
+// Package index owns the documents and mapping of a single index.
+package index
 
 import (
 	"crypto/rand"
@@ -22,7 +23,7 @@ type Index struct {
 	documents map[DocID]*Document
 }
 
-func NewIndex(name string) *Index {
+func New(name string) *Index {
 	return &Index{
 		Name:      name,
 		UUID:      newUUID(),

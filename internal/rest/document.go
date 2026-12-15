@@ -12,7 +12,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	"github.com/zeithrold/magnifier/internal/exception"
-	"github.com/zeithrold/magnifier/internal/indices"
+	"github.com/zeithrold/magnifier/internal/index"
 )
 
 const (
@@ -65,7 +65,7 @@ func (s *Server) indexDocument(c *echo.Context) error {
 	}
 	ctx := c.Request().Context()
 	name := c.Param("index")
-	var result indices.WriteResult
+	var result index.WriteResult
 	if c.Request().Method == http.MethodPost {
 		result, err = s.registry.CreateDocument(ctx, name, source)
 	} else {
@@ -89,13 +89,13 @@ func (s *Server) deleteDocument(c *echo.Context) error {
 	return writeDocumentResult(c, name, result)
 }
 
-func writeDocumentResult(c *echo.Context, name string, result indices.WriteResult) error {
+func writeDocumentResult(c *echo.Context, name string, result index.WriteResult) error {
 	status := http.StatusOK
 	switch result.Result {
-	case indices.ResultCreated:
+	case index.ResultCreated:
 		status = http.StatusCreated
 		c.Response().Header().Set("Location", "/"+url.PathEscape(name)+"/_doc/"+url.PathEscape(result.ID))
-	case indices.ResultNotFound:
+	case index.ResultNotFound:
 		status = http.StatusNotFound
 	}
 	return c.JSON(status, map[string]any{
@@ -124,7 +124,7 @@ func (s *Server) getDocument(c *echo.Context) error {
 		return c.NoContent(http.StatusOK)
 	}
 	doc, err := s.registry.GetDocument(ctx, name, id)
-	if errors.Is(err, indices.ErrDocumentNotFound) {
+	if errors.Is(err, index.ErrDocumentNotFound) {
 		return c.JSON(http.StatusNotFound, map[string]any{"_index": name, "_id": id, "found": false})
 	}
 	if err != nil {

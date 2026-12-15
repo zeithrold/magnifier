@@ -1,3 +1,4 @@
+// Package indices manages named indices and their lifetimes.
 package indices
 
 import (
@@ -6,23 +7,24 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/zeithrold/magnifier/internal/index"
 	"github.com/zeithrold/magnifier/internal/logging"
 )
 
 type Registry struct {
 	logger  *slog.Logger
 	mu      sync.RWMutex
-	indices map[string]*Index
+	indices map[string]*index.Index
 }
 
 func New() *Registry {
 	return &Registry{
 		logger:  logging.Module("indices"),
-		indices: make(map[string]*Index),
+		indices: make(map[string]*index.Index),
 	}
 }
 
-func (r *Registry) logIndex(ctx context.Context, msg string, idx *Index) {
+func (r *Registry) logIndex(ctx context.Context, msg string, idx *index.Index) {
 	r.logger.InfoContext(ctx, msg, slog.Group("index", "name", idx.Name, "uuid", idx.UUID))
 }
 
@@ -41,17 +43,17 @@ func (r *Registry) CreateIndex(ctx context.Context, name string) error {
 	return err
 }
 
-func newValidatedIndex(name string) (*Index, error) {
+func newValidatedIndex(name string) (*index.Index, error) {
 	if name == "" || len(name) > 255 || name == "." || name == ".." ||
 		strings.IndexByte("-_+", name[0]) >= 0 || strings.ContainsAny(name, `\/*?"<>| ,#:`) ||
 		name != strings.ToLower(name) {
 		return nil, invalidIndexName(name)
 	}
-	return NewIndex(name), nil
+	return index.New(name), nil
 }
 
 // GetIndex returns the shared index. The indices lock only protects the lookup.
-func (r *Registry) GetIndex(ctx context.Context, name string) (*Index, error) {
+func (r *Registry) GetIndex(ctx context.Context, name string) (*index.Index, error) {
 	idx, err := r.lookupIndex(ctx, name)
 	if err != nil {
 		return nil, err
@@ -62,7 +64,7 @@ func (r *Registry) GetIndex(ctx context.Context, name string) (*Index, error) {
 	return idx, nil
 }
 
-func (r *Registry) lookupIndex(ctx context.Context, name string) (*Index, error) {
+func (r *Registry) lookupIndex(ctx context.Context, name string) (*index.Index, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -80,7 +82,7 @@ func (r *Registry) DeleteIndex(ctx context.Context, name string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	var deleted *Index
+	var deleted *index.Index
 	r.mu.Lock()
 	defer func() {
 		r.mu.Unlock()
@@ -100,13 +102,13 @@ func (r *Registry) DeleteIndex(ctx context.Context, name string) error {
 	return nil
 }
 
-func (r *Registry) GetOrCreateIndex(ctx context.Context, name string) (*Index, error) {
+func (r *Registry) GetOrCreateIndex(ctx context.Context, name string) (*index.Index, error) {
 	return r.getOrCreateIndex(ctx, name, nil)
 }
 
 // No registry lock is held during write. A concurrent creator may win
 // publication, in which case the private write is discarded and replayed.
-func (r *Registry) getOrCreateIndex(ctx context.Context, name string, write func(*Index) error) (*Index, error) {
+func (r *Registry) getOrCreateIndex(ctx context.Context, name string, write func(*index.Index) error) (*index.Index, error) {
 	idx, err := r.lookupIndex(ctx, name)
 	if err != nil {
 		return nil, err
@@ -134,7 +136,7 @@ func (r *Registry) getOrCreateIndex(ctx context.Context, name string, write func
 	return idx, nil
 }
 
-func (r *Registry) publishIndex(ctx context.Context, candidate *Index) (*Index, error) {
+func (r *Registry) publishIndex(ctx context.Context, candidate *index.Index) (*index.Index, error) {
 	r.mu.Lock()
 	if err := ctx.Err(); err != nil {
 		r.mu.Unlock()

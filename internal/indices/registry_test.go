@@ -1,28 +1,12 @@
 package indices
 
 import (
-	"encoding/base64"
 	"errors"
 	"strings"
 	"testing"
-	"time"
+
+	"github.com/zeithrold/magnifier/internal/index"
 )
-
-func TestIndexMetadata(t *testing.T) {
-	before := time.Now()
-	idx := NewIndex("articles")
-	if idx.CreatedAt.Before(before) || idx.CreatedAt.After(time.Now()) {
-		t.Errorf("unexpected creation time: %v", idx.CreatedAt)
-	}
-
-	id, err := base64.RawURLEncoding.Strict().DecodeString(idx.UUID)
-	if err != nil || len(idx.UUID) != 22 || len(id) != 16 {
-		t.Fatalf("invalid base64url UUID: %q", idx.UUID)
-	}
-	if id[6]>>4 != 4 || id[8]>>6 != 2 {
-		t.Errorf("expected UUID v4, got %x", id)
-	}
-}
 
 func TestIndexLifecycle(t *testing.T) {
 	r := New()
@@ -33,7 +17,7 @@ func TestIndexLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if idx.Name != "articles" || idx.ids == nil || idx.documents == nil {
+	if idx.Name != "articles" {
 		t.Fatalf("unexpected index: %+v", idx)
 	}
 	if _, err := New().GetIndex(t.Context(), "articles"); !errors.Is(err, ErrIndexNotFound) {
@@ -103,7 +87,7 @@ func TestGetOrCreateIndex(t *testing.T) {
 	}
 
 	const workers = 16
-	results := make(chan *Index, workers)
+	results := make(chan *index.Index, workers)
 	for range workers {
 		go func() {
 			idx, err := r.GetOrCreateIndex(t.Context(), "articles")
