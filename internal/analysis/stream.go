@@ -1,6 +1,8 @@
 // Package analysis turns text into streams of tokens.
 package analysis
 
+import "io"
+
 // Token positions start at zero. Offsets are half-open UTF-16 code unit
 // ranges in the original text, not byte indices into a Go string.
 type Token struct {
@@ -18,7 +20,7 @@ type TokenStream interface {
 	Err() error
 }
 
-type Tokenizer func(string) TokenStream
+type Tokenizer func(io.Reader) TokenStream
 type TokenFilter func(TokenStream) TokenStream
 
 // Analyzer builds an independent stream for each input.
@@ -27,8 +29,8 @@ type Analyzer struct {
 	Filters   []TokenFilter
 }
 
-func (a Analyzer) Analyze(text string) TokenStream {
-	stream := a.Tokenizer(text)
+func (a Analyzer) Analyze(r io.Reader) TokenStream {
+	stream := a.Tokenizer(r)
 	for _, filter := range a.Filters {
 		stream = filter(stream)
 	}

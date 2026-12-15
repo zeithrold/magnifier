@@ -2,6 +2,7 @@ package analysis
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -15,8 +16,8 @@ func TestRegistry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkTokens(t, named.Analyze("Go!"), Token{"Go!", 0, 0, 3})
-	checkTokens(t, custom.Analyze("Go!"), Token{"go!", 0, 0, 3})
+	checkTokens(t, named.Analyze(strings.NewReader("Go!")), Token{"Go!", 0, 0, 3})
+	checkTokens(t, custom.Analyze(strings.NewReader("Go!")), Token{"go!", 0, 0, 3})
 }
 
 func TestRegistryFilterOrderAndIsolation(t *testing.T) {
@@ -43,7 +44,7 @@ func TestRegistryFilterOrderAndIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkTokens(t, second.Analyze("Go"), Token{"Go", 0, 0, 2})
+	checkTokens(t, second.Analyze(strings.NewReader("Go")), Token{"Go", 0, 0, 2})
 	if !slices.Equal(order, want) {
 		t.Fatalf("filter order: got %v, want %v", order, want)
 	}

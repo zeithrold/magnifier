@@ -1,47 +1,69 @@
 package analysis
 
 import (
+	"io"
 	"unicode"
 	"unicode/utf16"
 )
 
+const defaultMaxTokenLength = 255 // UTF-16 code units
+
 type whitespaceStream struct {
-	remaining string
-	offset    int
-	position  int
-	token     Token
+	scanner  *Scanner
+	offset   int
+	position int
+	token    Token
+	err      error
 }
 
 // WhitespaceTokenizer splits on Unicode whitespace and keeps punctuation.
-func WhitespaceTokenizer(text string) TokenStream {
-	return &whitespaceStream{remaining: text}
+func WhitespaceTokenizer(r io.Reader) TokenStream {
+	return &whitespaceStream{scanner: NewScanner(r)}
 }
 
 func (s *whitespaceStream) Next() bool {
-	start, end := -1, len(s.remaining)
-	for i, r := range s.remaining {
-		if unicode.IsSpace(r) {
-			if start >= 0 {
-				end = i
-				break
-			}
-		} else if start < 0 {
-			start = i
-			s.token.StartOffset = s.offset
-		}
-		s.offset += utf16.RuneLen(r)
-	}
-	if start < 0 {
-		s.remaining = ""
+	if s.err != nil {
 		return false
 	}
-	s.token.Term = s.remaining[start:end]
-	s.token.EndOffset = s.offset
-	s.token.Position = s.position
-	s.position++
-	s.remaining = s.remaining[end:]
-	return true
+	start := s.scanner.Position()
+	startOffset := s.offset
+	for {
+		end := s.scanner.Position()
+		endOffset := s.offset
+		r, err := s.scanner.Next()
+		if err != nil && err != io.EOF {
+			s.err = err
+			return false
+		}
+		if err == nil {
+			s.offset += utf16.RuneLen(r)
+			if !unicode.IsSpace(r) {
+				if s.offset-startOffset < defaultMaxTokenLength {
+					continue
+				}
+				// Lucene checks the limit after appending a complete code point.
+				end, endOffset = s.scanner.Position(), s.offset
+			}
+		}
+		if start < end {
+			s.token = Token{
+				Term:        s.scanner.Text(start, end),
+				Position:    s.position,
+				StartOffset: startOffset,
+				EndOffset:   endOffset,
+			}
+			s.position++
+			s.scanner.DiscardBefore(s.scanner.Position())
+			return true
+		}
+		if err == io.EOF {
+			return false
+		}
+		start = s.scanner.Position()
+		startOffset = s.offset
+		s.scanner.DiscardBefore(start)
+	}
 }
 
 func (s *whitespaceStream) Token() Token { return s.token }
-func (s *whitespaceStream) Err() error   { return nil }
+func (s *whitespaceStream) Err() error   { return s.err }

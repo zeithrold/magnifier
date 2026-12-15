@@ -2,24 +2,25 @@ package analysis
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
 func TestWhitespaceTokenizer(t *testing.T) {
 	for _, text := range []string{"", " \n\t\u3000"} {
-		s := WhitespaceTokenizer(text)
+		s := WhitespaceTokenizer(strings.NewReader(text))
 		if s.Next() || s.Err() != nil {
 			t.Fatalf("expected empty stream for %q", text)
 		}
 	}
-	s := WhitespaceTokenizer("  Go,\tGo\nfast!  ")
+	s := WhitespaceTokenizer(strings.NewReader("  Go,\tGo\nfast!  "))
 	checkTokens(t, s, Token{"Go,", 0, 2, 5}, Token{"Go", 1, 6, 8}, Token{"fast!", 2, 9, 14})
 }
 
 func TestAnalyzer(t *testing.T) {
 	a := Analyzer{Tokenizer: WhitespaceTokenizer, Filters: []TokenFilter{LowercaseFilter}}
-	s := a.Analyze("Go\u3000猫😀\tİ")
-	checkTokens(t, a.Analyze("NEW"), Token{"new", 0, 0, 3})
+	s := a.Analyze(strings.NewReader("Go\u3000猫😀\tİ"))
+	checkTokens(t, a.Analyze(strings.NewReader("NEW")), Token{"new", 0, 0, 3})
 	checkTokens(t, s, Token{"go", 0, 0, 2}, Token{"猫😀", 1, 3, 6}, Token{"i", 2, 7, 8})
 }
 
@@ -56,7 +57,7 @@ func (s *failingStream) Err() error { return s.err }
 
 func TestFilterPropagatesError(t *testing.T) {
 	failure := errors.New("analysis failed")
-	s := LowercaseFilter(LowercaseFilter(&failingStream{TokenStream: WhitespaceTokenizer("GO"), failure: failure}))
+	s := LowercaseFilter(LowercaseFilter(&failingStream{TokenStream: WhitespaceTokenizer(strings.NewReader("GO")), failure: failure}))
 	if !s.Next() || s.Token().Term != "go" || s.Err() != nil {
 		t.Fatal("expected token before failure")
 	}

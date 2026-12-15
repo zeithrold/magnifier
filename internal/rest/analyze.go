@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/labstack/echo/v5"
@@ -63,7 +64,7 @@ func (s *Server) analyze(c *echo.Context) error {
 		return illegalArgument(err.Error())
 	}
 
-	stream := analyzer.Analyze(*req.Text)
+	stream := analyzer.Analyze(strings.NewReader(*req.Text))
 	tokens := make([]analyzeToken, 0)
 	for stream.Next() {
 		if err := ctx.Err(); err != nil {
