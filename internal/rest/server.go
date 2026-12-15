@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/labstack/echo/v5"
+	"github.com/zeithrold/magnifier/internal/analysis"
 	"github.com/zeithrold/magnifier/internal/indices"
 	"github.com/zeithrold/magnifier/internal/logging"
 )
@@ -11,16 +12,18 @@ import (
 type Server struct {
 	router   *echo.Echo
 	registry *indices.Registry
+	analysis *analysis.Registry
 }
 
 func NewServer(registry *indices.Registry) *Server {
 	e := echo.New()
 	e.Logger = logging.Module("rest")
-	s := &Server{router: e, registry: registry}
+	s := &Server{router: e, registry: registry, analysis: analysis.NewRegistry()}
 
 	e.HTTPErrorHandler = handleError
 	e.Use(requestLogger, productHeaders)
 	e.GET("/", s.info)
+	e.POST("/_analyze", s.analyze)
 	e.PUT("/:index", s.createIndex)
 	e.GET("/:index", s.getIndex)
 	e.HEAD("/:index", s.indexExists)

@@ -4,39 +4,20 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
-	"mime"
 	"net/http"
 	"net/url"
 	"unicode/utf8"
 
 	"github.com/labstack/echo/v5"
-	"github.com/zeithrold/magnifier/internal/exception"
 	"github.com/zeithrold/magnifier/internal/index"
 )
 
-const (
-	primaryTerm      = 1
-	maxDocumentBytes = 100 << 20
-)
+const primaryTerm = 1
 
 func readDocument(r *http.Request) (json.RawMessage, error) {
-	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || (media != "application/json" && media != "application/vnd.elasticsearch+json") {
-		return nil, &exception.Exception{
-			Kind: errUnsupportedMedia, Status: http.StatusUnsupportedMediaType,
-			Reason: "expected a JSON content type", Cause: err,
-		}
-	}
-	source, err := io.ReadAll(io.LimitReader(r.Body, maxDocumentBytes+1))
+	source, err := readJSONBody(r)
 	if err != nil {
-		return nil, invalidDocument(err)
-	}
-	if len(source) > maxDocumentBytes {
-		return nil, &exception.Exception{
-			Kind: errDocumentTooLarge, Status: http.StatusRequestEntityTooLarge,
-			Reason: "document exceeds 100 MiB",
-		}
+		return nil, err
 	}
 	data := bytes.TrimSpace(source)
 	if len(data) == 0 || data[0] != '{' || !utf8.Valid(source) || !json.Valid(source) {
