@@ -59,14 +59,14 @@ func (idx *Index) indexDocument(ctx context.Context, id string, source json.RawM
 		return WriteResult{}, idx.docIDExhausted()
 	}
 
-	update, err := idx.mapping.ParseDocument(source)
+	parsed, err := idx.mapping.ParseDocument(source)
 	if err != nil {
 		return WriteResult{}, idx.mappingError(err)
 	}
 	if err := ctx.Err(); err != nil {
 		return WriteResult{}, err
 	}
-	if err := idx.mapping.Merge(update); err != nil {
+	if err := idx.mapping.Merge(parsed.MappingUpdate); err != nil {
 		return WriteResult{}, idx.mappingError(err)
 	}
 

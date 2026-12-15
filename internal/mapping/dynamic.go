@@ -8,7 +8,6 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // InferType returns the empty type when null or an array supplies no value.
@@ -43,10 +42,8 @@ func InferType(value json.RawMessage) (FieldType, error) {
 			}
 			return TypeLong, nil
 		case string:
-			for _, layout := range []string{time.DateOnly, time.RFC3339Nano} {
-				if _, err := time.Parse(layout, v); err == nil {
-					return TypeDate, nil
-				}
+			if _, ok := parseDate(v); ok {
+				return TypeDate, nil
 			}
 			return TypeText, nil
 		}
