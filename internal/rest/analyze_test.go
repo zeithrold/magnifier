@@ -17,6 +17,8 @@ func TestAnalyzeIntegration(t *testing.T) {
 		body string
 		want string
 	}{
+		{`{"tokenizer":"standard","filter":["lowercase"],"text":"Main.GO 3.14"}`,
+			`{"tokens":[{"token":"main.go","start_offset":0,"end_offset":7,"type":"<ALPHANUM>","position":0},{"token":"3.14","start_offset":8,"end_offset":12,"type":"<NUM>","position":1}]}`},
 		{`{"analyzer":"whitespace","text":"Go, Go!"}`,
 			`{"tokens":[{"token":"Go,","start_offset":0,"end_offset":3,"type":"word","position":0},{"token":"Go!","start_offset":4,"end_offset":7,"type":"word","position":1}]}`},
 		{`{"tokenizer":"whitespace","filter":["lowercase"],"text":"猫😀 Go"}`,

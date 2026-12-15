@@ -3,6 +3,29 @@ package analysis
 
 import "io"
 
+const defaultMaxTokenLength = 255 // UTF-16 code units
+
+type TokenType uint8
+
+const (
+	TokenWord TokenType = iota
+	TokenAlphanum
+	TokenNum
+)
+
+func (t TokenType) String() string {
+	switch t {
+	case TokenWord:
+		return "word"
+	case TokenAlphanum:
+		return "<ALPHANUM>"
+	case TokenNum:
+		return "<NUM>"
+	default:
+		return "unknown"
+	}
+}
+
 // Token positions start at zero. Offsets are half-open UTF-16 code unit
 // ranges in the original text, not byte indices into a Go string.
 type Token struct {
@@ -10,6 +33,7 @@ type Token struct {
 	Position    int
 	StartOffset int
 	EndOffset   int
+	Type        TokenType
 }
 
 // TokenStream advances one token at a time. Token is valid after a successful

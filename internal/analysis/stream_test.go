@@ -14,14 +14,14 @@ func TestWhitespaceTokenizer(t *testing.T) {
 		}
 	}
 	s := WhitespaceTokenizer(strings.NewReader("  Go,\tGo\nfast!  "))
-	checkTokens(t, s, Token{"Go,", 0, 2, 5}, Token{"Go", 1, 6, 8}, Token{"fast!", 2, 9, 14})
+	checkTokens(t, s, Token{"Go,", 0, 2, 5, TokenWord}, Token{"Go", 1, 6, 8, TokenWord}, Token{"fast!", 2, 9, 14, TokenWord})
 }
 
 func TestAnalyzer(t *testing.T) {
 	a := Analyzer{Tokenizer: WhitespaceTokenizer, Filters: []TokenFilter{LowercaseFilter}}
 	s := a.Analyze(strings.NewReader("Go\u3000猫😀\tİ"))
-	checkTokens(t, a.Analyze(strings.NewReader("NEW")), Token{"new", 0, 0, 3})
-	checkTokens(t, s, Token{"go", 0, 0, 2}, Token{"猫😀", 1, 3, 6}, Token{"i", 2, 7, 8})
+	checkTokens(t, a.Analyze(strings.NewReader("NEW")), Token{"new", 0, 0, 3, TokenWord})
+	checkTokens(t, s, Token{"go", 0, 0, 2, TokenWord}, Token{"猫😀", 1, 3, 6, TokenWord}, Token{"i", 2, 7, 8, TokenWord})
 }
 
 func checkTokens(t *testing.T, stream TokenStream, want ...Token) {

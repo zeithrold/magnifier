@@ -14,8 +14,11 @@ type Registry struct {
 
 func NewRegistry() *Registry {
 	return &Registry{
-		tokenizers: map[string]Tokenizer{"whitespace": WhitespaceTokenizer},
-		filters:    map[string]TokenFilter{"lowercase": LowercaseFilter},
+		tokenizers: map[string]Tokenizer{
+			"standard":   StandardTokenizer,
+			"whitespace": WhitespaceTokenizer,
+		},
+		filters: map[string]TokenFilter{"lowercase": LowercaseFilter},
 		analyzers: map[string]Analyzer{
 			"whitespace": {Tokenizer: WhitespaceTokenizer},
 		},

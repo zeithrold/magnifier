@@ -76,7 +76,7 @@ func (s *Server) analyze(c *echo.Context) error {
 		t := stream.Token()
 		tokens = append(tokens, analyzeToken{
 			Token: t.Term, StartOffset: t.StartOffset, EndOffset: t.EndOffset,
-			Type: "word", Position: t.Position,
+			Type: t.Type.String(), Position: t.Position,
 		})
 	}
 	if err := stream.Err(); err != nil {

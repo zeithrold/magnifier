@@ -6,8 +6,6 @@ import (
 	"unicode/utf16"
 )
 
-const defaultMaxTokenLength = 255 // UTF-16 code units
-
 type whitespaceStream struct {
 	scanner  *Scanner
 	offset   int
@@ -47,6 +45,7 @@ func (s *whitespaceStream) Next() bool {
 		}
 		if start < end {
 			s.token = Token{
+				Type:        TokenWord,
 				Term:        s.scanner.Text(start, end),
 				Position:    s.position,
 				StartOffset: startOffset,

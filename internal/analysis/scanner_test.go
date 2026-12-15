@@ -55,16 +55,16 @@ func TestWhitespaceStreaming(t *testing.T) {
 		iotest.OneByteReader(strings.NewReader(text)),
 		iotest.DataErrReader(strings.NewReader(text)),
 	} {
-		checkTokens(t, WhitespaceTokenizer(r), Token{"猫😀", 0, 2, 5}, Token{"Go", 1, 6, 8})
+		checkTokens(t, WhitespaceTokenizer(r), Token{"猫😀", 0, 2, 5, TokenWord}, Token{"Go", 1, 6, 8, TokenWord})
 	}
 }
 
 func TestWhitespaceLongWord(t *testing.T) {
 	long := strings.Repeat("a", 10000)
-	want := []Token{{"x", 0, 0, 1}}
+	want := []Token{{"x", 0, 0, 1, TokenWord}}
 	for start := 0; start < len(long); start += 255 {
 		end := min(start+255, len(long))
-		want = append(want, Token{long[start:end], len(want), start + 2, end + 2})
+		want = append(want, Token{long[start:end], len(want), start + 2, end + 2, TokenWord})
 	}
 	checkTokens(t, WhitespaceTokenizer(strings.NewReader("x "+long)), want...)
 }
@@ -74,8 +74,8 @@ func TestWhitespaceUTF16Limit(t *testing.T) {
 	over := strings.Repeat("猫", 254) + "😀"
 	r := iotest.OneByteReader(strings.NewReader(exact + "a " + over + "b"))
 	checkTokens(t, WhitespaceTokenizer(r),
-		Token{exact, 0, 0, 255}, Token{"a", 1, 255, 256},
-		Token{over, 2, 257, 513}, Token{"b", 3, 513, 514})
+		Token{exact, 0, 0, 255, TokenWord}, Token{"a", 1, 255, 256, TokenWord},
+		Token{over, 2, 257, 513, TokenWord}, Token{"b", 3, 513, 514, TokenWord})
 }
 
 func TestWhitespaceReaderError(t *testing.T) {
