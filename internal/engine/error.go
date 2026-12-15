@@ -12,6 +12,7 @@ const (
 	ErrIndexNotFound      exception.Kind = "index_not_found_exception"
 	ErrInvalidIndexName   exception.Kind = "invalid_index_name_exception"
 	ErrDocumentNotFound   exception.Kind = "document_missing_exception"
+	ErrMapping            exception.Kind = "mapper_parsing_exception"
 	ErrDocIDExhausted     exception.Kind = "illegal_state_exception"
 )
 
@@ -54,6 +55,14 @@ func (idx *Index) docIDExhausted() *exception.Exception {
 	return &exception.Exception{
 		Kind: ErrDocIDExhausted, Status: http.StatusInternalServerError,
 		Reason:   "document ID space exhausted",
+		Metadata: map[string]any{"index": idx.Name, "index_uuid": idx.UUID},
+	}
+}
+
+func (idx *Index) mappingError(cause error) *exception.Exception {
+	return &exception.Exception{
+		Kind: ErrMapping, Status: http.StatusBadRequest,
+		Reason: "failed to parse document", Cause: cause,
 		Metadata: map[string]any{"index": idx.Name, "index_uuid": idx.UUID},
 	}
 }

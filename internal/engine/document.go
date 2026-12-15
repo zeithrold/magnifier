@@ -43,30 +43,44 @@ func (e *Engine) PutDocument(ctx context.Context, index, id string, source json.
 
 func (e *Engine) indexDocument(ctx context.Context, index, id string, source json.RawMessage, autoID bool) (WriteResult, error) {
 	var result WriteResult
-	_, err := e.createIndex(ctx, index, false, func(idx *Index) error {
-		idx.mu.Lock()
-		defer idx.mu.Unlock()
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if autoID {
-			for {
-				id = documentIDs.next(time.Now().UnixMilli())
-				if _, exists := idx.ids[id]; !exists {
-					break
-				}
-			}
-		}
+	_, err := e.getOrCreateIndex(ctx, index, func(idx *Index) error {
 		var err error
-		result, err = idx.putDocumentLocked(id, source)
+		result, err = idx.indexDocument(ctx, id, source, autoID)
 		return err
 	})
-	return result, err
+	if err != nil {
+		return WriteResult{}, err
+	}
+	return result, nil
 }
 
-func (idx *Index) putDocumentLocked(id string, source json.RawMessage) (WriteResult, error) {
+func (idx *Index) indexDocument(ctx context.Context, id string, source json.RawMessage, autoID bool) (WriteResult, error) {
+	idx.mu.Lock()
+	defer idx.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return WriteResult{}, err
+	}
+	if autoID {
+		for {
+			id = documentIDs.next(time.Now().UnixMilli())
+			if _, exists := idx.ids[id]; !exists {
+				break
+			}
+		}
+	}
 	if idx.nextDocID > math.MaxUint32 {
 		return WriteResult{}, idx.docIDExhausted()
+	}
+
+	update, err := idx.mapping.ParseDocument(source)
+	if err != nil {
+		return WriteResult{}, idx.mappingError(err)
+	}
+	if err := ctx.Err(); err != nil {
+		return WriteResult{}, err
+	}
+	if err := idx.mapping.Merge(update); err != nil {
+		return WriteResult{}, idx.mappingError(err)
 	}
 
 	result := WriteResult{ID: id, Version: 1, SeqNo: idx.nextSeqNo, Result: ResultCreated}
@@ -120,13 +134,7 @@ func (e *Engine) GetDocument(ctx context.Context, index, id string) (Document, e
 
 // DeleteDocument records a write even when the document is already absent.
 func (e *Engine) DeleteDocument(ctx context.Context, index, id string) (WriteResult, error) {
-	if err := ctx.Err(); err != nil {
-		return WriteResult{}, err
-	}
-	// Keep the index registered until the mutation completes, as for indexing.
-	e.mu.RLock()
-	defer e.mu.RUnlock()
-	idx, err := e.lookupIndexLocked(index)
+	idx, err := e.GetIndex(ctx, index)
 	if err != nil {
 		return WriteResult{}, err
 	}

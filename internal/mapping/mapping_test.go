@@ -36,7 +36,7 @@ func TestMappingLookup(t *testing.T) {
 }
 
 func TestFieldTypeValid(t *testing.T) {
-	for _, typ := range []FieldType{TypeObject, TypeText, TypeKeyword, TypeLong, TypeDouble, TypeBoolean, TypeDate} {
+	for _, typ := range []FieldType{TypeObject, TypeText, TypeKeyword, TypeLong, TypeFloat, TypeDouble, TypeBoolean, TypeDate} {
 		if !typ.Valid() {
 			t.Errorf("expected valid field type %q", typ)
 		}

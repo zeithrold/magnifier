@@ -27,7 +27,17 @@ func (e *Engine) logIndex(ctx context.Context, msg string, idx *Index) {
 }
 
 func (e *Engine) CreateIndex(ctx context.Context, name string) error {
-	_, err := e.createIndex(ctx, name, true, nil)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	idx, err := newValidatedIndex(name)
+	if err != nil {
+		return err
+	}
+	registered, err := e.publishIndex(ctx, idx)
+	if err == nil && registered != idx {
+		return indexAlreadyExists(registered)
+	}
 	return err
 }
 
@@ -42,25 +52,30 @@ func newValidatedIndex(name string) (*Index, error) {
 
 // GetIndex returns the shared index. The engine lock only protects the lookup.
 func (e *Engine) GetIndex(ctx context.Context, name string) (*Index, error) {
-	if err := ctx.Err(); err != nil {
+	idx, err := e.lookupIndex(ctx, name)
+	if err != nil {
 		return nil, err
 	}
-	e.mu.RLock()
-	defer e.mu.RUnlock()
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	return e.lookupIndexLocked(name)
-}
-
-func (e *Engine) lookupIndexLocked(name string) (*Index, error) {
-	idx, ok := e.indices[name]
-	if !ok {
+	if idx == nil {
 		return nil, indexNotFound(name)
 	}
 	return idx, nil
 }
 
+func (e *Engine) lookupIndex(ctx context.Context, name string) (*Index, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	e.mu.RLock()
+	idx := e.indices[name]
+	e.mu.RUnlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return idx, nil
+}
+
+// DeleteIndex detaches the index. In-flight operations keep their original reference.
 func (e *Engine) DeleteIndex(ctx context.Context, name string) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -86,43 +101,29 @@ func (e *Engine) DeleteIndex(ctx context.Context, name string) error {
 }
 
 func (e *Engine) GetOrCreateIndex(ctx context.Context, name string) (*Index, error) {
-	return e.createIndex(ctx, name, false, nil)
+	return e.getOrCreateIndex(ctx, name, nil)
 }
 
-// Explicit creation rejects existing indices. Otherwise run the write on the
-// existing index, or finish the first write before publishing a new index.
-func (e *Engine) createIndex(ctx context.Context, name string, exclusive bool, write func(*Index) error) (*Index, error) {
-	if err := ctx.Err(); err != nil {
+// No registry lock is held during write. A concurrent creator may win
+// publication, in which case the private write is discarded and replayed.
+func (e *Engine) getOrCreateIndex(ctx context.Context, name string, write func(*Index) error) (*Index, error) {
+	idx, err := e.lookupIndex(ctx, name)
+	if err != nil {
 		return nil, err
 	}
-	e.mu.RLock()
-	idx := e.indices[name]
-	var created *Index
 	if idx == nil {
-		e.mu.RUnlock()
-		e.mu.Lock()
-		defer func() {
-			e.mu.Unlock()
-			if created != nil {
-				e.logIndex(ctx, "index created", created)
-			}
-		}()
-		idx = e.indices[name]
-	} else {
-		defer e.mu.RUnlock()
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	if exclusive && idx != nil {
-		return nil, indexAlreadyExists(idx)
-	}
-	create := idx == nil
-	if create {
-		var err error
-		idx, err = newValidatedIndex(name)
+		candidate, err := newValidatedIndex(name)
 		if err != nil {
 			return nil, err
+		}
+		if write != nil {
+			if err := write(candidate); err != nil {
+				return nil, err
+			}
+		}
+		idx, err = e.publishIndex(ctx, candidate)
+		if err != nil || idx == candidate {
+			return idx, err
 		}
 	}
 	if write != nil {
@@ -130,9 +131,23 @@ func (e *Engine) createIndex(ctx context.Context, name string, exclusive bool, w
 			return nil, err
 		}
 	}
-	if create {
-		e.indices[name] = idx
-		created = idx
-	}
 	return idx, nil
+}
+
+func (e *Engine) publishIndex(ctx context.Context, candidate *Index) (*Index, error) {
+	e.mu.Lock()
+	if err := ctx.Err(); err != nil {
+		e.mu.Unlock()
+		return nil, err
+	}
+	idx := e.indices[candidate.Name]
+	if idx == nil {
+		e.indices[candidate.Name] = candidate
+	}
+	e.mu.Unlock()
+	if idx != nil {
+		return idx, nil
+	}
+	e.logIndex(ctx, "index created", candidate)
+	return candidate, nil
 }

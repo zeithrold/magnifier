@@ -3,9 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
-	"runtime"
 	"testing"
-	"time"
 )
 
 func TestCanceledOperations(t *testing.T) {
@@ -65,21 +63,13 @@ func TestCancelWhileWaitingForDocumentLock(t *testing.T) {
 	defer cancel()
 	idx.mu.Lock()
 	done := make(chan error, 1)
+	started := make(chan struct{})
 	go func() {
-		_, err := e.PutDocument(ctx, "articles", "1", []byte("{}"))
+		close(started)
+		_, err := idx.indexDocument(ctx, "1", []byte("{}"), false)
 		done <- err
 	}()
-
-	// The writer holds the registry read lock while waiting for idx.mu.
-	deadline := time.Now().Add(5 * time.Second)
-	for e.mu.TryLock() {
-		e.mu.Unlock()
-		if time.Now().After(deadline) {
-			idx.mu.Unlock()
-			t.Fatal("writer did not acquire the registry lock")
-		}
-		runtime.Gosched()
-	}
+	<-started
 	cancel()
 	idx.mu.Unlock()
 	if err := <-done; !errors.Is(err, context.Canceled) {

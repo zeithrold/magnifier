@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"sync"
 	"time"
+
+	"github.com/zeithrold/magnifier/internal/mapping"
 )
 
 type Index struct {
@@ -13,6 +15,7 @@ type Index struct {
 	CreatedAt time.Time
 
 	mu        sync.RWMutex
+	mapping   mapping.Mapping
 	nextSeqNo int64
 	nextDocID uint64 // One past the largest DocID must be representable.
 	ids       map[string]DocID
@@ -35,4 +38,11 @@ func newUUID() string {
 	b[6] = (b[6] & 0x0f) | 0x40 // Version 4.
 	b[8] = (b[8] & 0x3f) | 0x80 // RFC 9562 variant.
 	return base64.RawURLEncoding.EncodeToString(b[:])
+}
+
+// Mapping returns an independent snapshot that can outlive the read lock.
+func (idx *Index) Mapping() *mapping.Mapping {
+	idx.mu.RLock()
+	defer idx.mu.RUnlock()
+	return idx.mapping.Clone()
 }

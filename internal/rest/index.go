@@ -52,7 +52,7 @@ func (s *Server) getIndex(c *echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]any{
 		idx.Name: map[string]any{
 			"aliases":  map[string]any{},
-			"mappings": map[string]any{},
+			"mappings": idx.Mapping(),
 			"settings": map[string]any{
 				"index": map[string]string{
 					"provided_name":      idx.Name,

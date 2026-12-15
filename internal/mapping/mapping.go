@@ -9,6 +9,7 @@ const (
 	TypeText    FieldType = "text"
 	TypeKeyword FieldType = "keyword"
 	TypeLong    FieldType = "long"
+	TypeFloat   FieldType = "float"
 	TypeDouble  FieldType = "double"
 	TypeBoolean FieldType = "boolean"
 	TypeDate    FieldType = "date"
@@ -16,7 +17,7 @@ const (
 
 func (t FieldType) Valid() bool {
 	switch t {
-	case TypeObject, TypeText, TypeKeyword, TypeLong, TypeDouble, TypeBoolean, TypeDate:
+	case TypeObject, TypeText, TypeKeyword, TypeLong, TypeFloat, TypeDouble, TypeBoolean, TypeDate:
 		return true
 	default:
 		return false
@@ -47,4 +48,11 @@ func (m *Mapping) Lookup(path string) (*MappingItem, bool) {
 		properties = item.Properties
 		path = rest
 	}
+}
+
+// Clone copies the entire mapping tree.
+func (m *Mapping) Clone() *Mapping {
+	var snapshot Mapping
+	mergeProperties(&snapshot.Properties, m.Properties)
+	return &snapshot
 }

@@ -135,3 +135,43 @@ func TestDocumentValidationBeforeIndexCreation(t *testing.T) {
 		t.Fatal("unexpected automatic index creation")
 	}
 }
+
+func TestDynamicMappingIntegration(t *testing.T) {
+	es := newTestClient(t)
+	res, err := es.Index("books", strings.NewReader(`{"pages":42}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 201 {
+		t.Fatalf("first write: %d", res.StatusCode)
+	}
+	res, err = es.Index("books", strings.NewReader(`{"title":"Go","pages":"bad"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil || res.StatusCode != 400 {
+		t.Fatalf("conflict: %s, %v", body, err)
+	}
+	checkIndexError(t, body, 400, "mapper_parsing_exception")
+
+	res, err = es.Indices.Get([]string{"books"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var result map[string]struct {
+		Mappings struct {
+			Properties map[string]struct{ Type string }
+		}
+	}
+	if err := json.NewDecoder(res.Body).Decode(&result); err != nil {
+		t.Fatal(err)
+	}
+	props := result["books"].Mappings.Properties
+	if len(props) != 1 || props["pages"].Type != "long" {
+		t.Fatalf("unexpected mapping: %+v", props)
+	}
+}
