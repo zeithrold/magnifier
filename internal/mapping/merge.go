@@ -1,6 +1,12 @@
 package mapping
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
+
+var ErrTypeConflict = errors.New("cannot change field type")
 
 // Merge applies a parsed update. Check all paths before changing the tree,
 // since another update may have introduced a conflicting type.
@@ -24,13 +30,16 @@ func (item *MappingItem) fieldType() FieldType {
 
 func checkMerge(base, delta map[string]*MappingItem) error {
 	for key, added := range delta {
-		if added == nil || !added.fieldType().Valid() || (added.fieldType() != TypeObject && len(added.Properties) > 0) {
+		if strings.TrimSpace(key) == "" || strings.Contains(key, ".") {
+			return fmt.Errorf("invalid field name %q: use nested properties for object paths", key)
+		}
+		if added == nil || !added.fieldType().Valid() || (added.fieldType() != TypeObject && added.Properties != nil) {
 			return fmt.Errorf("invalid mapping for field %q", key)
 		}
 		var children map[string]*MappingItem
 		if current := base[key]; current != nil {
 			if current.fieldType() != added.fieldType() {
-				return fmt.Errorf("field %q: cannot change %s to %s", key, current.fieldType(), added.fieldType())
+				return fmt.Errorf("field %q: %w from %s to %s", key, ErrTypeConflict, current.fieldType(), added.fieldType())
 			}
 			children = current.Properties
 		}

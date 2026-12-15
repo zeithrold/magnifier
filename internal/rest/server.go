@@ -26,6 +26,9 @@ func NewServer(registry *indices.Registry) *Server {
 	e.HEAD("/:index", s.indexExists)
 	e.DELETE("/:index", s.deleteIndex)
 
+	e.GET("/:index/_mapping", s.getMapping)
+	e.PUT("/:index/_mapping", s.putMapping)
+
 	e.PUT("/:index/_doc/:id", s.indexDocument)
 	e.POST("/:index/_doc", s.indexDocument)
 	e.GET("/:index/_doc/:id", s.getDocument)

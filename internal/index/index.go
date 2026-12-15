@@ -2,6 +2,7 @@
 package index
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"sync"
@@ -46,4 +47,20 @@ func (idx *Index) Mapping() *mapping.Mapping {
 	idx.mu.RLock()
 	defer idx.mu.RUnlock()
 	return idx.mapping.Clone()
+}
+
+// PutMapping serializes explicit updates with dynamic updates from document writes.
+func (idx *Index) PutMapping(ctx context.Context, update *mapping.Mapping) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	idx.mu.Lock()
+	defer idx.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := idx.mapping.Merge(update); err != nil {
+		return idx.mappingUpdateError(err)
+	}
+	return nil
 }

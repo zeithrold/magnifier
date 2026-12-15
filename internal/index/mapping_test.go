@@ -32,3 +32,35 @@ func TestMappingWriteAtomicity(t *testing.T) {
 		t.Fatal("mutation reached an earlier snapshot")
 	}
 }
+
+func TestConcurrentMappingUpdates(t *testing.T) {
+	idx := New("books")
+	update := &mapping.Mapping{Properties: map[string]*mapping.MappingItem{
+		"author": {Properties: map[string]*mapping.MappingItem{
+			"name": {Type: mapping.TypeKeyword},
+		}},
+	}}
+	start := make(chan struct{})
+	done := make(chan error, 2)
+	go func() {
+		<-start
+		done <- idx.PutMapping(t.Context(), update)
+	}()
+	go func() {
+		<-start
+		_, err := idx.PutDocument(t.Context(), "1", []byte(`{"author":{"age":42}}`))
+		done <- err
+	}()
+	close(start)
+	for range 2 {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}
+	snapshot := idx.Mapping()
+	for path, typ := range map[string]mapping.FieldType{"author.name": mapping.TypeKeyword, "author.age": mapping.TypeLong} {
+		if item, ok := snapshot.Lookup(path); !ok || item.Type != typ {
+			t.Errorf("expected %s at %s", typ, path)
+		}
+	}
+}

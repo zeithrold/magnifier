@@ -1,23 +1,26 @@
 package rest
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
 	"strconv"
 
 	"github.com/labstack/echo/v5"
+	"github.com/zeithrold/magnifier/internal/mapping"
 )
 
 func (s *Server) createIndex(c *echo.Context) error {
 	if err := c.Request().Context().Err(); err != nil {
 		return err
 	}
-	if err := checkIndexConfig(c.Request().Body); err != nil {
+	initial, err := readIndexConfig(c.Request().Body)
+	if err != nil {
 		return err
 	}
 	name := c.Param("index")
-	if err := s.registry.CreateIndex(c.Request().Context(), name); err != nil {
+	if err := s.registry.CreateIndexWithMapping(c.Request().Context(), name, initial); err != nil {
 		return err
 	}
 	return c.JSON(http.StatusOK, map[string]any{
@@ -27,21 +30,31 @@ func (s *Server) createIndex(c *echo.Context) error {
 	})
 }
 
-// Until index configuration is supported, accept only empty objects.
-func checkIndexConfig(body io.Reader) error {
+func readIndexConfig(body io.Reader) (*mapping.Mapping, error) {
 	dec := json.NewDecoder(body)
-	var config map[string]map[string]json.RawMessage
+	var config map[string]json.RawMessage
 	if err := dec.Decode(&config); err == io.EOF {
-		return nil
+		return nil, nil
 	} else if err != nil || config == nil || dec.Decode(new(json.RawMessage)) != io.EOF {
-		return illegalArgument("expected a single JSON object for index configuration")
+		return nil, illegalArgument("expected a single JSON object for index configuration")
 	}
 	for key, value := range config {
-		if (key != "settings" && key != "mappings" && key != "aliases") || value == nil || len(value) != 0 {
-			return illegalArgument("only empty settings, mappings and aliases are supported")
+		switch key {
+		case "mappings":
+			continue
+		case "settings", "aliases":
+			var obj map[string]json.RawMessage
+			if err := json.Unmarshal(value, &obj); err != nil || obj == nil || len(obj) != 0 {
+				return nil, illegalArgument("only empty settings and aliases are supported")
+			}
+		default:
+			return nil, illegalArgument("unknown index configuration [" + key + "]")
 		}
 	}
-	return nil
+	if raw, ok := config["mappings"]; ok {
+		return readMapping(bytes.NewReader(raw))
+	}
+	return nil, nil
 }
 
 func (s *Server) getIndex(c *echo.Context) error {

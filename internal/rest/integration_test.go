@@ -153,6 +153,8 @@ func TestCreateIndexRequest(t *testing.T) {
 	}{
 		{"articles", "{}", ""},
 		{"articles", `{"mappings":{},"aliases":{},"settings":{}}`, ""},
+		{"articles", `{"mappings":{"properties":{"n":{"type":"unknown"}}}}`, "mapper_parsing_exception"},
+		{"articles", `{"mappings":null}`, "mapper_parsing_exception"},
 		{"Articles", "", "invalid_index_name_exception"},
 		{"articles", `{"settings":{"number_of_shards":2}}`, "illegal_argument_exception"},
 		{"articles", `{"unknown":{}}`, "illegal_argument_exception"},

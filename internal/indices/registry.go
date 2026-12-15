@@ -9,6 +9,7 @@ import (
 
 	"github.com/zeithrold/magnifier/internal/index"
 	"github.com/zeithrold/magnifier/internal/logging"
+	"github.com/zeithrold/magnifier/internal/mapping"
 )
 
 type Registry struct {
@@ -29,12 +30,22 @@ func (r *Registry) logIndex(ctx context.Context, msg string, idx *index.Index) {
 }
 
 func (r *Registry) CreateIndex(ctx context.Context, name string) error {
+	return r.CreateIndexWithMapping(ctx, name, nil)
+}
+
+// CreateIndexWithMapping publishes the index only after its mapping is valid.
+func (r *Registry) CreateIndexWithMapping(ctx context.Context, name string, initial *mapping.Mapping) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	idx, err := newValidatedIndex(name)
 	if err != nil {
 		return err
+	}
+	if initial != nil {
+		if err := idx.PutMapping(ctx, initial); err != nil {
+			return err
+		}
 	}
 	registered, err := r.publishIndex(ctx, idx)
 	if err == nil && registered != idx {
