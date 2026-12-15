@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zeithrold/magnifier/internal/engine"
+	"github.com/zeithrold/magnifier/internal/indices"
 )
 
 func TestModuleLogging(t *testing.T) {
@@ -17,7 +17,7 @@ func TestModuleLogging(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
 	t.Cleanup(func() { slog.SetDefault(previous) })
 
-	server := NewServer(engine.New())
+	server := NewServer(indices.New())
 	for _, tc := range []struct {
 		method, path string
 		status       int
@@ -59,7 +59,7 @@ func TestModuleLogging(t *testing.T) {
 	if len(events) != 5 {
 		t.Fatalf("unexpected logs: %s", buf.String())
 	}
-	if events[0].Module != "engine" || events[0].Msg != "index created" || events[0].Index.Name != "articles" || events[0].Index.UUID == "" || events[3].Msg != "index deleted" || events[3].Index != events[0].Index {
+	if events[0].Module != "indices" || events[0].Msg != "index created" || events[0].Index.Name != "articles" || events[0].Index.UUID == "" || events[3].Msg != "index deleted" || events[3].Index != events[0].Index {
 		t.Fatalf("unexpected index events: %s", buf.String())
 	}
 	if events[1].Module != "rest" || events[1].HTTP.Route != "/:index/_doc/:id" || events[1].HTTP.Status != 201 || events[2].HTTP.Status != 400 || events[2].Level != "WARN" || events[4].HTTP.Status != 200 {

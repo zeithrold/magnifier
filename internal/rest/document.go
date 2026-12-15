@@ -11,8 +11,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/labstack/echo/v5"
-	"github.com/zeithrold/magnifier/internal/engine"
 	"github.com/zeithrold/magnifier/internal/exception"
+	"github.com/zeithrold/magnifier/internal/indices"
 )
 
 const (
@@ -64,42 +64,42 @@ func (s *Server) indexDocument(c *echo.Context) error {
 		return err
 	}
 	ctx := c.Request().Context()
-	index := c.Param("index")
-	var result engine.WriteResult
+	name := c.Param("index")
+	var result indices.WriteResult
 	if c.Request().Method == http.MethodPost {
-		result, err = s.engine.CreateDocument(ctx, index, source)
+		result, err = s.registry.CreateDocument(ctx, name, source)
 	} else {
-		result, err = s.engine.PutDocument(ctx, index, c.Param("id"), source)
+		result, err = s.registry.PutDocument(ctx, name, c.Param("id"), source)
 	}
 	if err != nil {
 		return err
 	}
-	return writeDocumentResult(c, index, result)
+	return writeDocumentResult(c, name, result)
 }
 
 func (s *Server) deleteDocument(c *echo.Context) error {
 	if unsupportedWrite(c.Request()) {
 		return unsupportedWriteError()
 	}
-	index := c.Param("index")
-	result, err := s.engine.DeleteDocument(c.Request().Context(), index, c.Param("id"))
+	name := c.Param("index")
+	result, err := s.registry.DeleteDocument(c.Request().Context(), name, c.Param("id"))
 	if err != nil {
 		return err
 	}
-	return writeDocumentResult(c, index, result)
+	return writeDocumentResult(c, name, result)
 }
 
-func writeDocumentResult(c *echo.Context, index string, result engine.WriteResult) error {
+func writeDocumentResult(c *echo.Context, name string, result indices.WriteResult) error {
 	status := http.StatusOK
 	switch result.Result {
-	case engine.ResultCreated:
+	case indices.ResultCreated:
 		status = http.StatusCreated
-		c.Response().Header().Set("Location", "/"+url.PathEscape(index)+"/_doc/"+url.PathEscape(result.ID))
-	case engine.ResultNotFound:
+		c.Response().Header().Set("Location", "/"+url.PathEscape(name)+"/_doc/"+url.PathEscape(result.ID))
+	case indices.ResultNotFound:
 		status = http.StatusNotFound
 	}
 	return c.JSON(status, map[string]any{
-		"_index":        index,
+		"_index":        name,
 		"_id":           result.ID,
 		"_version":      result.Version,
 		"_seq_no":       result.SeqNo,
@@ -111,10 +111,10 @@ func writeDocumentResult(c *echo.Context, index string, result engine.WriteResul
 
 func (s *Server) getDocument(c *echo.Context) error {
 	ctx := c.Request().Context()
-	index := c.Param("index")
+	name := c.Param("index")
 	id := c.Param("id")
 	if c.Request().Method == http.MethodHead {
-		exists, err := s.engine.HasDocument(ctx, index, id)
+		exists, err := s.registry.HasDocument(ctx, name, id)
 		if err != nil {
 			return err
 		}
@@ -123,15 +123,15 @@ func (s *Server) getDocument(c *echo.Context) error {
 		}
 		return c.NoContent(http.StatusOK)
 	}
-	doc, err := s.engine.GetDocument(ctx, index, id)
-	if errors.Is(err, engine.ErrDocumentNotFound) {
-		return c.JSON(http.StatusNotFound, map[string]any{"_index": index, "_id": id, "found": false})
+	doc, err := s.registry.GetDocument(ctx, name, id)
+	if errors.Is(err, indices.ErrDocumentNotFound) {
+		return c.JSON(http.StatusNotFound, map[string]any{"_index": name, "_id": id, "found": false})
 	}
 	if err != nil {
 		return err
 	}
 	return c.JSON(http.StatusOK, map[string]any{
-		"_index":        index,
+		"_index":        name,
 		"_id":           id,
 		"found":         true,
 		"_version":      doc.Version,

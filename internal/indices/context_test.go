@@ -1,4 +1,4 @@
-package engine
+package indices
 
 import (
 	"context"
@@ -7,7 +7,7 @@ import (
 )
 
 func TestCanceledOperations(t *testing.T) {
-	e := New()
+	r := New()
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	check := func(err error) {
@@ -16,45 +16,45 @@ func TestCanceledOperations(t *testing.T) {
 			t.Fatalf("expected cancellation, got %v", err)
 		}
 	}
-	check(e.CreateIndex(ctx, "articles"))
-	_, err := e.GetOrCreateIndex(ctx, "articles")
+	check(r.CreateIndex(ctx, "articles"))
+	_, err := r.GetOrCreateIndex(ctx, "articles")
 	check(err)
-	_, err = e.CreateDocument(ctx, "articles", []byte("{}"))
+	_, err = r.CreateDocument(ctx, "articles", []byte("{}"))
 	check(err)
-	_, err = e.PutDocument(ctx, "articles", "1", []byte("{}"))
+	_, err = r.PutDocument(ctx, "articles", "1", []byte("{}"))
 	check(err)
-	if _, err := e.GetIndex(t.Context(), "articles"); !errors.Is(err, ErrIndexNotFound) {
+	if _, err := r.GetIndex(t.Context(), "articles"); !errors.Is(err, ErrIndexNotFound) {
 		t.Fatalf("canceled writes left an index: %v", err)
 	}
 
-	if _, err := e.PutDocument(t.Context(), "articles", "1", []byte("{}")); err != nil {
+	if _, err := r.PutDocument(t.Context(), "articles", "1", []byte("{}")); err != nil {
 		t.Fatal(err)
 	}
-	_, err = e.GetIndex(ctx, "articles")
+	_, err = r.GetIndex(ctx, "articles")
 	check(err)
-	_, err = e.GetDocument(ctx, "articles", "1")
+	_, err = r.GetDocument(ctx, "articles", "1")
 	check(err)
-	_, err = e.HasDocument(ctx, "articles", "1")
+	_, err = r.HasDocument(ctx, "articles", "1")
 	check(err)
-	_, err = e.PutDocument(ctx, "articles", "1", []byte(`{"changed":true}`))
+	_, err = r.PutDocument(ctx, "articles", "1", []byte(`{"changed":true}`))
 	check(err)
-	_, err = e.DeleteDocument(ctx, "articles", "1")
+	_, err = r.DeleteDocument(ctx, "articles", "1")
 	check(err)
-	check(e.DeleteIndex(ctx, "articles"))
+	check(r.DeleteIndex(ctx, "articles"))
 
-	doc, err := e.GetDocument(t.Context(), "articles", "1")
+	doc, err := r.GetDocument(t.Context(), "articles", "1")
 	if err != nil || doc.Version != 1 || string(doc.Source) != "{}" {
 		t.Fatalf("canceled operations changed data: %+v, %v", doc, err)
 	}
-	result, err := e.DeleteDocument(t.Context(), "articles", "1")
+	result, err := r.DeleteDocument(t.Context(), "articles", "1")
 	if err != nil || result.SeqNo != 1 {
 		t.Fatalf("canceled writes consumed a sequence number: %+v, %v", result, err)
 	}
 }
 
 func TestCancelWhileWaitingForDocumentLock(t *testing.T) {
-	e := New()
-	idx, err := e.GetOrCreateIndex(t.Context(), "articles")
+	r := New()
+	idx, err := r.GetOrCreateIndex(t.Context(), "articles")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,4 @@
-package engine
+package indices
 
 import (
 	"encoding/base64"
@@ -25,11 +25,11 @@ func TestIndexMetadata(t *testing.T) {
 }
 
 func TestIndexLifecycle(t *testing.T) {
-	e := New()
-	if err := e.CreateIndex(t.Context(), "articles"); err != nil {
+	r := New()
+	if err := r.CreateIndex(t.Context(), "articles"); err != nil {
 		t.Fatal(err)
 	}
-	idx, err := e.GetIndex(t.Context(), "articles")
+	idx, err := r.GetIndex(t.Context(), "articles")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,21 +37,21 @@ func TestIndexLifecycle(t *testing.T) {
 		t.Fatalf("unexpected index: %+v", idx)
 	}
 	if _, err := New().GetIndex(t.Context(), "articles"); !errors.Is(err, ErrIndexNotFound) {
-		t.Fatalf("lookup in separate engine: %v", err)
+		t.Fatalf("lookup in separate registry: %v", err)
 	}
-	if err := e.DeleteIndex(t.Context(), "articles"); err != nil {
+	if err := r.DeleteIndex(t.Context(), "articles"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.GetIndex(t.Context(), "articles"); !errors.Is(err, ErrIndexNotFound) {
+	if _, err := r.GetIndex(t.Context(), "articles"); !errors.Is(err, ErrIndexNotFound) {
 		t.Fatalf("lookup after deletion: %v", err)
 	}
-	if err := e.DeleteIndex(t.Context(), "articles"); !errors.Is(err, ErrIndexNotFound) {
+	if err := r.DeleteIndex(t.Context(), "articles"); !errors.Is(err, ErrIndexNotFound) {
 		t.Fatalf("repeat deletion: %v", err)
 	}
-	if err := e.CreateIndex(t.Context(), "articles"); err != nil {
+	if err := r.CreateIndex(t.Context(), "articles"); err != nil {
 		t.Fatal(err)
 	}
-	recreated, err := e.GetIndex(t.Context(), "articles")
+	recreated, err := r.GetIndex(t.Context(), "articles")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,11 +61,11 @@ func TestIndexLifecycle(t *testing.T) {
 }
 
 func TestConcurrentCreateIndex(t *testing.T) {
-	e := New()
+	r := New()
 	const workers = 16
 	results := make(chan error, workers)
 	for range workers {
-		go func() { results <- e.CreateIndex(t.Context(), "articles") }()
+		go func() { results <- r.CreateIndex(t.Context(), "articles") }()
 	}
 	created := 0
 	for range workers {
@@ -83,22 +83,22 @@ func TestConcurrentCreateIndex(t *testing.T) {
 }
 
 func TestIndexNames(t *testing.T) {
-	e := New()
+	r := New()
 	for _, name := range []string{"", ".", "..", "_a", "-a", "+a", "A", "a b", "a:b", "a/b", "a,b", "a*", strings.Repeat("中", 86)} {
-		if err := e.CreateIndex(t.Context(), name); !errors.Is(err, ErrInvalidIndexName) {
+		if err := r.CreateIndex(t.Context(), name); !errors.Is(err, ErrInvalidIndexName) {
 			t.Errorf("CreateIndex(%q): %v", name, err)
 		}
 	}
 	for _, name := range []string{"logs-2026.01", "a_b+c", strings.Repeat("中", 85)} {
-		if err := e.CreateIndex(t.Context(), name); err != nil {
+		if err := r.CreateIndex(t.Context(), name); err != nil {
 			t.Errorf("CreateIndex(%q): %v", name, err)
 		}
 	}
 }
 
 func TestGetOrCreateIndex(t *testing.T) {
-	e := New()
-	if idx, err := e.GetOrCreateIndex(t.Context(), "Invalid"); idx != nil || !errors.Is(err, ErrInvalidIndexName) {
+	r := New()
+	if idx, err := r.GetOrCreateIndex(t.Context(), "Invalid"); idx != nil || !errors.Is(err, ErrInvalidIndexName) {
 		t.Fatalf("invalid name: %v, %v", idx, err)
 	}
 
@@ -106,7 +106,7 @@ func TestGetOrCreateIndex(t *testing.T) {
 	results := make(chan *Index, workers)
 	for range workers {
 		go func() {
-			idx, err := e.GetOrCreateIndex(t.Context(), "articles")
+			idx, err := r.GetOrCreateIndex(t.Context(), "articles")
 			if err != nil {
 				t.Error(err)
 			}
@@ -122,14 +122,14 @@ func TestGetOrCreateIndex(t *testing.T) {
 	if first == nil {
 		t.Fatal("missing index")
 	}
-	if _, err := e.PutDocument(t.Context(), "articles", "a", []byte("{}")); err != nil {
+	if _, err := r.PutDocument(t.Context(), "articles", "a", []byte("{}")); err != nil {
 		t.Fatal(err)
 	}
-	idx, err := e.GetOrCreateIndex(t.Context(), "articles")
+	idx, err := r.GetOrCreateIndex(t.Context(), "articles")
 	if err != nil || idx != first {
 		t.Fatalf("expected existing index, got %p, %v", idx, err)
 	}
-	if _, err := e.GetDocument(t.Context(), "articles", "a"); err != nil {
+	if _, err := r.GetDocument(t.Context(), "articles", "a"); err != nil {
 		t.Fatal(err)
 	}
 }

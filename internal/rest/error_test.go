@@ -9,12 +9,12 @@ import (
 	"testing"
 
 	"github.com/labstack/echo/v5"
-	"github.com/zeithrold/magnifier/internal/engine"
+	"github.com/zeithrold/magnifier/internal/indices"
 )
 
-func TestWrappedEngineError(t *testing.T) {
-	_, err := engine.New().GetIndex(t.Context(), "articles")
-	server := NewServer(engine.New())
+func TestWrappedRegistryError(t *testing.T) {
+	_, err := indices.New().GetIndex(t.Context(), "articles")
+	server := NewServer(indices.New())
 	server.router.GET("/test/error", func(*echo.Context) error {
 		return fmt.Errorf("lookup failed: %w", err)
 	})

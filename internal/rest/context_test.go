@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zeithrold/magnifier/internal/engine"
+	"github.com/zeithrold/magnifier/internal/indices"
 )
 
 func TestRequestCancellation(t *testing.T) {
-	eng := engine.New()
-	server := NewServer(eng)
+	registry := indices.New()
+	server := NewServer(registry)
 	canceled, cancel := context.WithCancel(t.Context())
 	cancel()
 	expired, stop := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
@@ -45,7 +45,7 @@ func TestRequestCancellation(t *testing.T) {
 			checkIndexError(t, rec.Body.Bytes(), tc.status, tc.kind)
 		}
 	}
-	if _, err := eng.GetIndex(t.Context(), "articles"); !errors.Is(err, engine.ErrIndexNotFound) {
+	if _, err := registry.GetIndex(t.Context(), "articles"); !errors.Is(err, indices.ErrIndexNotFound) {
 		t.Fatalf("unexpected index creation: %v", err)
 	}
 }

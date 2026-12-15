@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/elastic/go-elasticsearch/v8/esapi"
-	"github.com/zeithrold/magnifier/internal/engine"
+	"github.com/zeithrold/magnifier/internal/indices"
 )
 
 func TestDocumentIntegration(t *testing.T) {
@@ -102,8 +102,8 @@ func TestDocumentIntegration(t *testing.T) {
 }
 
 func TestDocumentValidationBeforeIndexCreation(t *testing.T) {
-	eng := engine.New()
-	server := NewServer(eng)
+	registry := indices.New()
+	server := NewServer(registry)
 	for _, body := range []string{"", " ", "[]", "null", "123", "true", `"string"`, "{", "{}{}", "{\"a\":\"\xff\"}"} {
 		req := httptest.NewRequest("POST", "/articles/_doc", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
@@ -131,7 +131,7 @@ func TestDocumentValidationBeforeIndexCreation(t *testing.T) {
 			t.Fatalf("%s %s: got %d", tc.method, tc.path, rec.Code)
 		}
 	}
-	if _, err := eng.GetIndex(t.Context(), "articles"); !errors.Is(err, engine.ErrIndexNotFound) {
+	if _, err := registry.GetIndex(t.Context(), "articles"); !errors.Is(err, indices.ErrIndexNotFound) {
 		t.Fatal("unexpected automatic index creation")
 	}
 }

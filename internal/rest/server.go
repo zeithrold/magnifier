@@ -4,19 +4,19 @@ import (
 	"net/http"
 
 	"github.com/labstack/echo/v5"
-	"github.com/zeithrold/magnifier/internal/engine"
+	"github.com/zeithrold/magnifier/internal/indices"
 	"github.com/zeithrold/magnifier/internal/logging"
 )
 
 type Server struct {
-	router *echo.Echo
-	engine *engine.Engine
+	router   *echo.Echo
+	registry *indices.Registry
 }
 
-func NewServer(eng *engine.Engine) *Server {
+func NewServer(registry *indices.Registry) *Server {
 	e := echo.New()
 	e.Logger = logging.Module("rest")
-	s := &Server{router: e, engine: eng}
+	s := &Server{router: e, registry: registry}
 
 	e.HTTPErrorHandler = handleError
 	e.Use(requestLogger, productHeaders)

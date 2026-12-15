@@ -1,4 +1,4 @@
-package engine
+package indices
 
 import (
 	"encoding/base64"
@@ -32,7 +32,7 @@ func TestDocumentIDClockRollbackAndWrap(t *testing.T) {
 }
 
 func TestConcurrentCreateDocument(t *testing.T) {
-	e := New()
+	r := New()
 	indices := []string{"a", "b"}
 	const count = 256
 	ids := make(chan string, count)
@@ -40,13 +40,13 @@ func TestConcurrentCreateDocument(t *testing.T) {
 	for i := range count {
 		idx := indices[i%len(indices)]
 		wg.Go(func() {
-			result, err := e.CreateDocument(t.Context(), idx, []byte("{}"))
+			result, err := r.CreateDocument(t.Context(), idx, []byte("{}"))
 			if err != nil {
 				t.Error(err)
 				return
 			}
 			id := result.ID
-			doc, err := e.GetDocument(t.Context(), idx, id)
+			doc, err := r.GetDocument(t.Context(), idx, id)
 			if err != nil || doc.ID != id || doc.SeqNo != result.SeqNo || doc.Version != 1 || string(doc.Source) != "{}" {
 				t.Errorf("get %q: %+v, error %v", id, doc, err)
 			}

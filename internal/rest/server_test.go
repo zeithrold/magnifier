@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/zeithrold/magnifier/internal/engine"
+	"github.com/zeithrold/magnifier/internal/indices"
 )
 
 func checkProductHeaders(t *testing.T, headers http.Header) {
@@ -22,7 +22,7 @@ func checkProductHeaders(t *testing.T, headers http.Header) {
 
 func TestProductHeadersOnNotFound(t *testing.T) {
 	rec := httptest.NewRecorder()
-	NewServer(engine.New()).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/missing/route", nil))
+	NewServer(indices.New()).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/missing/route", nil))
 
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("expected 404, got %d", rec.Code)
@@ -32,7 +32,7 @@ func TestProductHeadersOnNotFound(t *testing.T) {
 
 func TestInfo(t *testing.T) {
 	rec := httptest.NewRecorder()
-	NewServer(engine.New()).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	NewServer(indices.New()).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 
 	checkInfoResponse(t, rec.Code, rec.Result().Header, rec.Body)
 }

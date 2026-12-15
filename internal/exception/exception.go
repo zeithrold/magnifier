@@ -1,4 +1,4 @@
-// Package exception defines structured errors shared by the engine and REST API.
+// Package exception defines structured errors shared by index operations and the REST API.
 package exception
 
 // Kind is both an errors.Is target and the Elasticsearch error type.

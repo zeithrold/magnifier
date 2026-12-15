@@ -17,7 +17,7 @@ func (s *Server) createIndex(c *echo.Context) error {
 		return err
 	}
 	name := c.Param("index")
-	if err := s.engine.CreateIndex(c.Request().Context(), name); err != nil {
+	if err := s.registry.CreateIndex(c.Request().Context(), name); err != nil {
 		return err
 	}
 	return c.JSON(http.StatusOK, map[string]any{
@@ -45,7 +45,7 @@ func checkIndexConfig(body io.Reader) error {
 }
 
 func (s *Server) getIndex(c *echo.Context) error {
-	idx, err := s.engine.GetIndex(c.Request().Context(), c.Param("index"))
+	idx, err := s.registry.GetIndex(c.Request().Context(), c.Param("index"))
 	if err != nil {
 		return err
 	}
@@ -67,14 +67,14 @@ func (s *Server) getIndex(c *echo.Context) error {
 }
 
 func (s *Server) indexExists(c *echo.Context) error {
-	if _, err := s.engine.GetIndex(c.Request().Context(), c.Param("index")); err != nil {
+	if _, err := s.registry.GetIndex(c.Request().Context(), c.Param("index")); err != nil {
 		return err
 	}
 	return c.NoContent(http.StatusOK)
 }
 
 func (s *Server) deleteIndex(c *echo.Context) error {
-	if err := s.engine.DeleteIndex(c.Request().Context(), c.Param("index")); err != nil {
+	if err := s.registry.DeleteIndex(c.Request().Context(), c.Param("index")); err != nil {
 		return err
 	}
 	return c.JSON(http.StatusOK, map[string]bool{"acknowledged": true})

@@ -1,4 +1,4 @@
-package engine
+package indices
 
 import (
 	"bytes"
@@ -32,18 +32,18 @@ const (
 )
 
 // CreateDocument stores a new document with a generated external ID.
-func (e *Engine) CreateDocument(ctx context.Context, index string, source json.RawMessage) (WriteResult, error) {
-	return e.indexDocument(ctx, index, "", source, true)
+func (r *Registry) CreateDocument(ctx context.Context, index string, source json.RawMessage) (WriteResult, error) {
+	return r.indexDocument(ctx, index, "", source, true)
 }
 
 // PutDocument replaces the entire source.
-func (e *Engine) PutDocument(ctx context.Context, index, id string, source json.RawMessage) (WriteResult, error) {
-	return e.indexDocument(ctx, index, id, source, false)
+func (r *Registry) PutDocument(ctx context.Context, index, id string, source json.RawMessage) (WriteResult, error) {
+	return r.indexDocument(ctx, index, id, source, false)
 }
 
-func (e *Engine) indexDocument(ctx context.Context, index, id string, source json.RawMessage, autoID bool) (WriteResult, error) {
+func (r *Registry) indexDocument(ctx context.Context, index, id string, source json.RawMessage, autoID bool) (WriteResult, error) {
 	var result WriteResult
-	_, err := e.getOrCreateIndex(ctx, index, func(idx *Index) error {
+	_, err := r.getOrCreateIndex(ctx, index, func(idx *Index) error {
 		var err error
 		result, err = idx.indexDocument(ctx, id, source, autoID)
 		return err
@@ -98,8 +98,8 @@ func (idx *Index) indexDocument(ctx context.Context, id string, source json.RawM
 	return result, nil
 }
 
-func (e *Engine) HasDocument(ctx context.Context, index, id string) (bool, error) {
-	idx, err := e.GetIndex(ctx, index)
+func (r *Registry) HasDocument(ctx context.Context, index, id string) (bool, error) {
+	idx, err := r.GetIndex(ctx, index)
 	if err != nil {
 		return false, err
 	}
@@ -112,8 +112,8 @@ func (e *Engine) HasDocument(ctx context.Context, index, id string) (bool, error
 	return ok, nil
 }
 
-func (e *Engine) GetDocument(ctx context.Context, index, id string) (Document, error) {
-	idx, err := e.GetIndex(ctx, index)
+func (r *Registry) GetDocument(ctx context.Context, index, id string) (Document, error) {
+	idx, err := r.GetIndex(ctx, index)
 	if err != nil {
 		return Document{}, err
 	}
@@ -133,8 +133,8 @@ func (e *Engine) GetDocument(ctx context.Context, index, id string) (Document, e
 }
 
 // DeleteDocument records a write even when the document is already absent.
-func (e *Engine) DeleteDocument(ctx context.Context, index, id string) (WriteResult, error) {
-	idx, err := e.GetIndex(ctx, index)
+func (r *Registry) DeleteDocument(ctx context.Context, index, id string) (WriteResult, error) {
+	idx, err := r.GetIndex(ctx, index)
 	if err != nil {
 		return WriteResult{}, err
 	}

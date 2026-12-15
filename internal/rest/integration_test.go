@@ -11,12 +11,12 @@ import (
 
 	"github.com/elastic/go-elasticsearch/v8"
 	"github.com/elastic/go-elasticsearch/v8/esapi"
-	"github.com/zeithrold/magnifier/internal/engine"
+	"github.com/zeithrold/magnifier/internal/indices"
 )
 
 func newTestClient(t *testing.T) *elasticsearch.Client {
 	t.Helper()
-	server := httptest.NewServer(NewServer(engine.New()))
+	server := httptest.NewServer(NewServer(indices.New()))
 	t.Cleanup(server.Close)
 
 	es, err := elasticsearch.NewClient(elasticsearch.Config{
@@ -161,9 +161,9 @@ func TestCreateIndexRequest(t *testing.T) {
 		{"articles", "{}{}", "illegal_argument_exception"},
 	} {
 		t.Run(tc.name+tc.body, func(t *testing.T) {
-			eng := engine.New()
+			registry := indices.New()
 			rec := httptest.NewRecorder()
-			NewServer(eng).ServeHTTP(rec, httptest.NewRequest("PUT", "/"+tc.name, strings.NewReader(tc.body)))
+			NewServer(registry).ServeHTTP(rec, httptest.NewRequest("PUT", "/"+tc.name, strings.NewReader(tc.body)))
 			if tc.kind == "" {
 				if rec.Code != 200 {
 					t.Fatalf("unexpected status %d: %s", rec.Code, rec.Body)
@@ -174,7 +174,7 @@ func TestCreateIndexRequest(t *testing.T) {
 				t.Fatalf("unexpected status %d: %s", rec.Code, rec.Body)
 			}
 			checkIndexError(t, rec.Body.Bytes(), 400, tc.kind)
-			if _, err := eng.GetIndex(t.Context(), tc.name); !errors.Is(err, engine.ErrIndexNotFound) {
+			if _, err := registry.GetIndex(t.Context(), tc.name); !errors.Is(err, indices.ErrIndexNotFound) {
 				t.Fatal("invalid request created an index")
 			}
 		})
