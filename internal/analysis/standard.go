@@ -25,6 +25,11 @@ const (
 	midBoth
 	midLetter
 	midNumber
+	han
+	hiragana
+	katakana
+	hangul
+	extension
 	classCount
 )
 
@@ -33,8 +38,16 @@ func classify(r rune) charClass {
 	if r >= '０' && r <= '９' {
 		return digit
 	}
-	switch standardUCD.Lookup(r).WordBreak() {
+	p := standardUCD.Lookup(r)
+	switch p.WordBreak() {
+	case ucd.WordBreakExtend, ucd.WordBreakFormat, ucd.WordBreakZWJ:
+		return extension
+	case ucd.WordBreakKatakana:
+		return katakana
 	case ucd.WordBreakALetter:
+		if p.Script() == ucd.ScriptHangul {
+			return hangul
+		}
 		return letter
 	case ucd.WordBreakNumeric:
 		return digit
@@ -44,6 +57,12 @@ func classify(r rune) charClass {
 		return midLetter
 	case ucd.WordBreakMidNum:
 		return midNumber
+	}
+	switch p.Script() {
+	case ucd.ScriptHan:
+		return han
+	case ucd.ScriptHiragana:
+		return hiragana
 	default:
 		return other
 	}
@@ -60,19 +79,31 @@ const (
 	afterLetterMark
 	afterNumberMark
 	afterMixedMark
+	inHan
+	inHiragana
+	inKatakana
+	inHangul
 )
 
 // Missing transitions are dead. WB5–12 allow adjacent letters and digits,
 // but a middle punctuation mark requires matching classes on both sides.
 // Keep numeric-only paths separate so "3.14" and "v3.14" get different types.
+// WB4 extensions preserve the current state, including pending punctuation.
 var transitions = [...][classCount]wordState{
-	initial:         {letter: inLetters, digit: inNumber},
-	inLetters:       {letter: inLetters, digit: inMixedDigits, midBoth: afterLetterMark, midLetter: afterLetterMark},
-	inNumber:        {letter: inLetters, digit: inNumber, midBoth: afterNumberMark, midNumber: afterNumberMark},
-	inMixedDigits:   {letter: inLetters, digit: inMixedDigits, midBoth: afterMixedMark, midNumber: afterMixedMark},
-	afterLetterMark: {letter: inLetters},
-	afterNumberMark: {digit: inNumber},
-	afterMixedMark:  {digit: inMixedDigits},
+	initial:         {letter: inLetters, digit: inNumber, han: inHan, hiragana: inHiragana, katakana: inKatakana, hangul: inHangul},
+	inLetters:       {letter: inLetters, hangul: inLetters, digit: inMixedDigits, midBoth: afterLetterMark, midLetter: afterLetterMark, extension: inLetters},
+	inNumber:        {letter: inLetters, hangul: inLetters, digit: inNumber, midBoth: afterNumberMark, midNumber: afterNumberMark, extension: inNumber},
+	inMixedDigits:   {letter: inLetters, hangul: inLetters, digit: inMixedDigits, midBoth: afterMixedMark, midNumber: afterMixedMark, extension: inMixedDigits},
+	afterLetterMark: {letter: inLetters, hangul: inLetters, extension: afterLetterMark},
+	afterNumberMark: {digit: inNumber, extension: afterNumberMark},
+	afterMixedMark:  {digit: inMixedDigits, extension: afterMixedMark},
+
+	// Han and hiragana take one base character. Katakana and Hangul form runs.
+	inHan:      {extension: inHan},
+	inHiragana: {extension: inHiragana},
+	inKatakana: {katakana: inKatakana, extension: inKatakana},
+	// Hangul also matches ALetter. A mixed word loses the Hangul-only type.
+	inHangul: {hangul: inHangul, letter: inLetters, digit: inMixedDigits, midBoth: afterLetterMark, midLetter: afterLetterMark, extension: inHangul},
 }
 
 func (state wordState) accept() (TokenType, bool) {
@@ -81,6 +112,14 @@ func (state wordState) accept() (TokenType, bool) {
 		return TokenAlphanum, true
 	case inNumber:
 		return TokenNum, true
+	case inHan:
+		return TokenIdeographic, true
+	case inHiragana:
+		return TokenHiragana, true
+	case inKatakana:
+		return TokenKatakana, true
+	case inHangul:
+		return TokenHangul, true
 	default:
 		return 0, false
 	}
@@ -94,7 +133,7 @@ type standardStream struct {
 	err      error
 }
 
-// StandardTokenizer currently implements the letter and number subset of UAX #29.
+// StandardTokenizer currently implements the letter, number and CJK subset of UAX #29.
 func StandardTokenizer(r io.Reader) TokenStream {
 	return &standardStream{scanner: NewScanner(r)}
 }

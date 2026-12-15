@@ -11,6 +11,10 @@ const (
 	TokenWord TokenType = iota
 	TokenAlphanum
 	TokenNum
+	TokenIdeographic
+	TokenHiragana
+	TokenKatakana
+	TokenHangul
 )
 
 func (t TokenType) String() string {
@@ -21,6 +25,14 @@ func (t TokenType) String() string {
 		return "<ALPHANUM>"
 	case TokenNum:
 		return "<NUM>"
+	case TokenIdeographic:
+		return "<IDEOGRAPHIC>"
+	case TokenHiragana:
+		return "<HIRAGANA>"
+	case TokenKatakana:
+		return "<KATAKANA>"
+	case TokenHangul:
+		return "<HANGUL>"
 	default:
 		return "unknown"
 	}

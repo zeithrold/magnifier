@@ -17,6 +17,13 @@ func TestAnalyzeIntegration(t *testing.T) {
 		body string
 		want string
 	}{
+		{`{"tokenizer":"standard","text":"中あカナ한글"}`,
+			`{"tokens":[
+				{"token":"中","start_offset":0,"end_offset":1,"type":"<IDEOGRAPHIC>","position":0},
+				{"token":"あ","start_offset":1,"end_offset":2,"type":"<HIRAGANA>","position":1},
+				{"token":"カナ","start_offset":2,"end_offset":4,"type":"<KATAKANA>","position":2},
+				{"token":"한글","start_offset":4,"end_offset":6,"type":"<HANGUL>","position":3}
+			]}`},
 		{`{"tokenizer":"standard","filter":["lowercase"],"text":"Main.GO 3.14"}`,
 			`{"tokens":[{"token":"main.go","start_offset":0,"end_offset":7,"type":"<ALPHANUM>","position":0},{"token":"3.14","start_offset":8,"end_offset":12,"type":"<NUM>","position":1}]}`},
 		{`{"analyzer":"whitespace","text":"Go, Go!"}`,

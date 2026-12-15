@@ -77,3 +77,52 @@ func TestStandardReaderError(t *testing.T) {
 		t.Fatalf("expected one complete token followed by read failure, got %+v, %v", s.Token(), s.Err())
 	}
 }
+
+func TestStandardCJK(t *testing.T) {
+	for _, tc := range []struct {
+		text string
+		want []Token
+	}{
+		{"仮名遣い カタカナ", []Token{
+			{"仮", 0, 0, 1, TokenIdeographic},
+			{"名", 1, 1, 2, TokenIdeographic},
+			{"遣", 2, 2, 3, TokenIdeographic},
+			{"い", 3, 3, 4, TokenHiragana},
+			{"カタカナ", 4, 5, 9, TokenKatakana},
+		}},
+		{"𠀀中！かなコーヒー훈민정음", []Token{
+			{"𠀀", 0, 0, 2, TokenIdeographic},
+			{"中", 1, 2, 3, TokenIdeographic},
+			{"か", 2, 4, 5, TokenHiragana},
+			{"な", 3, 5, 6, TokenHiragana},
+			{"コーヒー", 4, 6, 10, TokenKatakana},
+			{"훈민정음", 5, 10, 14, TokenHangul},
+		}},
+		{"한국abc a한 2한 한.글 한.", []Token{
+			{"한국abc", 0, 0, 5, TokenAlphanum},
+			{"a한", 1, 6, 8, TokenAlphanum},
+			{"2한", 2, 9, 11, TokenAlphanum},
+			{"한.글", 3, 12, 15, TokenAlphanum},
+			{"한", 4, 16, 17, TokenHangul},
+		}},
+		{"さ\u3099サ\u3099壹\u3099아\u3099", []Token{
+			{"さ\u3099", 0, 0, 2, TokenHiragana},
+			{"サ\u3099", 1, 2, 4, TokenKatakana},
+			{"壹\u3099", 2, 4, 6, TokenIdeographic},
+			{"아\u3099", 3, 6, 8, TokenHangul},
+		}},
+	} {
+		t.Run(tc.text, func(t *testing.T) {
+			checkTokens(t, StandardTokenizer(iotest.OneByteReader(strings.NewReader(tc.text))), tc.want...)
+		})
+	}
+}
+
+func TestStandardExtensions(t *testing.T) {
+	text := "a.\u0301b 1.\u200d2 a.\u200e1"
+	checkTokens(t, StandardTokenizer(strings.NewReader(text)),
+		Token{"a.\u0301b", 0, 0, 4, TokenAlphanum},
+		Token{"1.\u200d2", 1, 5, 9, TokenNum},
+		Token{"a", 2, 10, 11, TokenAlphanum},
+		Token{"1", 3, 13, 14, TokenNum})
+}
