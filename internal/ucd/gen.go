@@ -23,6 +23,8 @@ import (
 
 type source struct{ file, path, sha string }
 
+var emoji11 = source{"emoji11.txt", "emoji/11.0/emoji-data.txt", "d501f50874c5150e0f8c34108bac9eda7d0b235c2c19fb6c1acab9b973a84b0e"}
+
 var sources = []source{
 	{"UCD9.zip", "zipped/9.0.0/UCD.zip", "df9e028425816fd5117eaea7173704056f88f7cd030681e457c6f3827f9390ec"},
 	{"emoji3.txt", "emoji/3.0/emoji-data.txt", "d1aabdfe74014a6df2a1522a0001ccecd800b1909239b8329021fc1fd97934fe"},
@@ -186,9 +188,50 @@ func generate(version int, archive []byte, emoji []byte) {
 	fmt.Printf("Unicode %d: %d blocks, %d bytes\n", version, len(data), len(blocks)*2+len(data)*size*4)
 }
 
+// Lucene 9 combines Unicode 9 word boundaries with Emoji 11 flags.
+// Reuse the flag IDs assigned by the two full databases.
+func generateEmoji11() {
+	flat := make([]uint32, unicode.MaxRune+1)
+	flags := fields[len(fields)-1]
+	flags.shift = 0
+	flags.load(bytes.NewReader(emoji11.read()), flat)
+	const size = 64
+	type block [size]uint32
+	ids := map[block]int{{}: 0}
+	data := []block{{}}
+	b := bytes.NewBufferString(header)
+	fmt.Fprintln(b, "var emojiBlocks11 = [17408]uint8{")
+	for i := 0; i < len(flat); i += size {
+		key := block(flat[i:])
+		id, ok := ids[key]
+		if !ok {
+			id = len(data)
+			ids[key] = id
+			data = append(data, key)
+		}
+		if id != 0 {
+			fmt.Fprintf(b, "%d:%d,\n", i/size, id)
+		}
+	}
+	fmt.Fprintln(b, "}\n\nvar emojiData11 = [...][64]Flags{")
+	for _, row := range data {
+		fmt.Fprintln(b, "{")
+		for i, v := range row {
+			fmt.Fprintf(b, "%d,", v)
+			if i%16 == 15 {
+				fmt.Fprintln(b)
+			}
+		}
+		fmt.Fprintln(b, "},")
+	}
+	fmt.Fprintln(b, "}")
+	write("emoji_11_gen.go", b)
+}
+
 func main() {
 	generate(9, sources[0].read(), sources[1].read())
 	generate(17, sources[2].read(), nil)
+	generateEmoji11()
 	b := bytes.NewBufferString(header)
 	for i := range fields {
 		f := &fields[i]

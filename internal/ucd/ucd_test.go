@@ -70,3 +70,23 @@ func TestLookupAllCodePoints(t *testing.T) {
 		}
 	}
 }
+
+func TestEmoji11(t *testing.T) {
+	if openDB(t, "9.0.0").Lookup('🥳').IsEmoji() || Emoji11('🥳')&FlagEmoji == 0 || Emoji11('🫠')&FlagEmoji != 0 {
+		t.Fatal("expected Emoji 11 flags independent of the Unicode 9 and 17 tables")
+	}
+	if Emoji11(-1) != 0 || Emoji11(unicode.MaxRune+1) != 0 {
+		t.Fatal("invalid rune has emoji flags")
+	}
+	// The standard tokenizer handles the non-pictographic bases separately.
+	db := openDB(t, "9.0.0")
+	for r := rune(0); r <= unicode.MaxRune; r++ {
+		f := Emoji11(r)
+		if f&FlagEmoji == 0 || f&(FlagExtendedPictographic|FlagEmojiModifier) != 0 {
+			continue
+		}
+		if r != '#' && r != '*' && (r < '0' || r > '9') && db.Lookup(r).WordBreak() != WordBreakRegionalIndicator {
+			t.Fatalf("unexpected non-pictographic emoji %U", r)
+		}
+	}
+}

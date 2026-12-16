@@ -38,12 +38,11 @@ const (
 	classCount
 )
 
-func classify(r rune, atStart bool) charClass {
+func classify(r rune, p ucd.Properties, atStart bool) charClass {
 	// Lucene's NumericEx also includes the fullwidth decimal digits.
 	if r >= '０' && r <= '９' {
 		return digit
 	}
-	p := standardUCD.Lookup(r)
 	// Some SA marks also have Word_Break=Extend. They can start an SA
 	// run, but inside a match they extend the preceding character (WB4).
 	if p.LineBreak() == ucd.LineBreakSA && (atStart || p.WordBreak() != ucd.WordBreakExtend) {
@@ -229,7 +228,7 @@ type standardStream struct {
 	err      error
 }
 
-// StandardTokenizer currently implements Lucene's letter, number, CJK and Southeast Asian rules.
+// StandardTokenizer uses Lucene 9 word and emoji rules.
 func StandardTokenizer(r io.Reader) TokenStream {
 	return &standardStream{scanner: NewScanner(r)}
 }
@@ -262,6 +261,7 @@ func (s *standardStream) Next() bool {
 func (s *standardStream) longestMatch() match {
 	sc := s.scanner
 	state := initial
+	emoji := emojiStart
 	offset := s.offset
 	var best match
 	for offset-s.offset < defaultMaxTokenLength {
@@ -282,11 +282,21 @@ func (s *standardStream) longestMatch() match {
 		if state == initial {
 			best = match{action: actionIgnore, end: sc.Position(), offset: offset}
 		}
-		state = transitions[state][classify(r, state == initial)]
-		if state == dead {
+		// Advance both rules over the same input. Length wins first.
+		p := standardUCD.Lookup(r)
+		if state != dead {
+			state = transitions[state][classify(r, p, state == initial)]
+		}
+		if emoji != 0 {
+			emoji = emoji.next(r, p.WordBreak())
+		}
+		if state == dead && emoji == 0 {
 			break
 		}
-		if a, typ := state.accept(); a != actionNone {
+		// Lucene orders emoji before numbers, so a keycap wins a tie.
+		if emoji.accepts() {
+			best = match{action: actionEmit, end: sc.Position(), offset: offset, typ: TokenEmoji}
+		} else if a, typ := state.accept(); a != actionNone {
 			best = match{action: a, end: sc.Position(), offset: offset, typ: typ}
 		}
 	}

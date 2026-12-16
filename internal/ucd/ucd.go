@@ -51,3 +51,11 @@ func (db *Database) Lookup(r rune) Properties {
 	}
 	return db.data[db.blocks[r>>6]][r&63]
 }
+
+// Emoji11 returns the independent Emoji 11.0 properties used by Lucene 9.
+func Emoji11(r rune) Flags {
+	if uint32(r) > unicode.MaxRune {
+		return 0
+	}
+	return emojiData11[emojiBlocks11[r>>6]][r&63]
+}
