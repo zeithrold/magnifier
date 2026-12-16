@@ -15,6 +15,7 @@ const (
 	TokenHiragana
 	TokenKatakana
 	TokenHangul
+	TokenSoutheastAsian
 )
 
 func (t TokenType) String() string {
@@ -31,6 +32,8 @@ func (t TokenType) String() string {
 		return "<HIRAGANA>"
 	case TokenKatakana:
 		return "<KATAKANA>"
+	case TokenSoutheastAsian:
+		return "<SOUTHEAST_ASIAN>"
 	case TokenHangul:
 		return "<HANGUL>"
 	default:

@@ -17,6 +17,8 @@ func TestAnalyzeIntegration(t *testing.T) {
 		body string
 		want string
 	}{
+		{`{"tokenizer":"standard","text":"ภาษาไทย"}`,
+			`{"tokens":[{"token":"ภาษาไทย","start_offset":0,"end_offset":7,"type":"<SOUTHEAST_ASIAN>","position":0}]}`},
 		{`{"tokenizer":"standard","text":"中あカナ한글"}`,
 			`{"tokens":[
 				{"token":"中","start_offset":0,"end_offset":1,"type":"<IDEOGRAPHIC>","position":0},

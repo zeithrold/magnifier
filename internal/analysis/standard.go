@@ -21,6 +21,9 @@ type charClass uint8
 const (
 	other charClass = iota
 	letter
+	hebrew
+	singleQuote
+	doubleQuote
 	digit
 	midBoth
 	midLetter
@@ -30,18 +33,27 @@ const (
 	katakana
 	hangul
 	extension
+	connector
+	southeastAsian
 	classCount
 )
 
-func classify(r rune) charClass {
+func classify(r rune, atStart bool) charClass {
 	// Lucene's NumericEx also includes the fullwidth decimal digits.
 	if r >= '０' && r <= '９' {
 		return digit
 	}
 	p := standardUCD.Lookup(r)
+	// Some SA marks also have Word_Break=Extend. They can start an SA
+	// run, but inside a match they extend the preceding character (WB4).
+	if p.LineBreak() == ucd.LineBreakSA && (atStart || p.WordBreak() != ucd.WordBreakExtend) {
+		return southeastAsian
+	}
 	switch p.WordBreak() {
 	case ucd.WordBreakExtend, ucd.WordBreakFormat, ucd.WordBreakZWJ:
 		return extension
+	case ucd.WordBreakExtendNumLet:
+		return connector
 	case ucd.WordBreakKatakana:
 		return katakana
 	case ucd.WordBreakALetter:
@@ -51,7 +63,13 @@ func classify(r rune) charClass {
 		return letter
 	case ucd.WordBreakNumeric:
 		return digit
-	case ucd.WordBreakMidNumLet, ucd.WordBreakSingleQuote:
+	case ucd.WordBreakHebrewLetter:
+		return hebrew
+	case ucd.WordBreakSingleQuote:
+		return singleQuote
+	case ucd.WordBreakDoubleQuote:
+		return doubleQuote
+	case ucd.WordBreakMidNumLet:
 		return midBoth
 	case ucd.WordBreakMidLetter:
 		return midLetter
@@ -74,6 +92,9 @@ const (
 	dead wordState = iota
 	initial
 	inLetters
+	inHebrew
+	afterHebrewDoubleQuote
+	afterHebrewQuote
 	inNumber
 	inMixedDigits
 	afterLetterMark
@@ -83,6 +104,11 @@ const (
 	inHiragana
 	inKatakana
 	inHangul
+	prefix
+	afterNumberConnector
+	afterWordConnector
+	inMixedKatakana
+	inSoutheastAsian
 )
 
 // Missing transitions are dead. WB5–12 allow adjacent letters and digits,
@@ -90,38 +116,108 @@ const (
 // Keep numeric-only paths separate so "3.14" and "v3.14" get different types.
 // WB4 extensions preserve the current state, including pending punctuation.
 var transitions = [...][classCount]wordState{
-	initial:         {letter: inLetters, digit: inNumber, han: inHan, hiragana: inHiragana, katakana: inKatakana, hangul: inHangul},
-	inLetters:       {letter: inLetters, hangul: inLetters, digit: inMixedDigits, midBoth: afterLetterMark, midLetter: afterLetterMark, extension: inLetters},
-	inNumber:        {letter: inLetters, hangul: inLetters, digit: inNumber, midBoth: afterNumberMark, midNumber: afterNumberMark, extension: inNumber},
-	inMixedDigits:   {letter: inLetters, hangul: inLetters, digit: inMixedDigits, midBoth: afterMixedMark, midNumber: afterMixedMark, extension: inMixedDigits},
-	afterLetterMark: {letter: inLetters, hangul: inLetters, extension: afterLetterMark},
+	initial: {
+		southeastAsian: inSoutheastAsian,
+		letter:         inLetters, hebrew: inHebrew, digit: inNumber, connector: prefix,
+		han: inHan, hiragana: inHiragana, katakana: inKatakana, hangul: inHangul,
+	},
+	inLetters: {
+		letter: inLetters, hebrew: inHebrew, hangul: inLetters, digit: inMixedDigits,
+		midBoth: afterLetterMark, singleQuote: afterLetterMark, midLetter: afterLetterMark,
+		extension: inLetters, connector: afterWordConnector,
+	},
+	// WB7a accepts a trailing single quote. WB7b/c require Hebrew on
+	// both sides of a double quote, even across WB4 extensions.
+	inHebrew: {
+		letter: inLetters, hebrew: inHebrew, hangul: inLetters, digit: inMixedDigits,
+		singleQuote: afterHebrewQuote, doubleQuote: afterHebrewDoubleQuote,
+		midBoth: afterLetterMark, midLetter: afterLetterMark,
+		extension: inHebrew, connector: afterWordConnector,
+	},
+	afterHebrewDoubleQuote: {hebrew: afterHebrewQuote, extension: afterHebrewDoubleQuote},
+	// Lucene's Hebrew quote rule is a complete unit. Another unit may follow.
+	afterHebrewQuote: {
+		letter: inLetters, hebrew: inHebrew, hangul: inLetters, digit: inMixedDigits,
+		extension: afterHebrewQuote, connector: afterWordConnector,
+	},
+	inNumber: {
+		letter: inLetters, hebrew: inHebrew, hangul: inLetters, digit: inNumber,
+		midBoth: afterNumberMark, singleQuote: afterNumberMark, midNumber: afterNumberMark,
+		extension: inNumber, connector: afterNumberConnector,
+	},
+	inMixedDigits: {
+		letter: inLetters, hebrew: inHebrew, hangul: inLetters, digit: inMixedDigits,
+		midBoth: afterMixedMark, singleQuote: afterMixedMark, midNumber: afterMixedMark,
+		extension: inMixedDigits, connector: afterWordConnector,
+	},
+	afterLetterMark: {letter: inLetters, hebrew: inLetters, hangul: inLetters, extension: afterLetterMark},
 	afterNumberMark: {digit: inNumber, extension: afterNumberMark},
 	afterMixedMark:  {digit: inMixedDigits, extension: afterMixedMark},
+
+	// Lucene groups consecutive Complex_Context characters without a dictionary.
+	inSoutheastAsian: {southeastAsian: inSoutheastAsian, extension: inSoutheastAsian},
 
 	// Han and hiragana take one base character. Katakana and Hangul form runs.
 	inHan:      {extension: inHan},
 	inHiragana: {extension: inHiragana},
-	inKatakana: {katakana: inKatakana, extension: inKatakana},
+	inKatakana: {katakana: inKatakana, extension: inKatakana, connector: afterWordConnector},
 	// Hangul also matches ALetter. A mixed word loses the Hangul-only type.
-	inHangul: {hangul: inHangul, letter: inLetters, digit: inMixedDigits, midBoth: afterLetterMark, midLetter: afterLetterMark, extension: inHangul},
+	inHangul: {
+		hangul: inHangul, letter: inLetters, hebrew: inHebrew, digit: inMixedDigits,
+		midBoth: afterLetterMark, singleQuote: afterLetterMark, midLetter: afterLetterMark,
+		extension: inHangul, connector: afterWordConnector,
+	},
+
+	// WB13a/b. A prefix needs a base character. Connectors preserve a
+	// numeric-only path but disqualify pure Katakana and Hangul types.
+	prefix: {
+		connector: prefix, extension: prefix,
+		letter: inLetters, hebrew: inHebrew, hangul: inLetters, digit: inNumber, katakana: inMixedKatakana,
+	},
+	afterNumberConnector: {
+		connector: afterNumberConnector, extension: afterNumberConnector,
+		letter: inLetters, hebrew: inHebrew, hangul: inLetters, digit: inNumber, katakana: inMixedKatakana,
+	},
+	afterWordConnector: {
+		connector: afterWordConnector, extension: afterWordConnector,
+		letter: inLetters, hebrew: inHebrew, hangul: inLetters, digit: inMixedDigits, katakana: inMixedKatakana,
+	},
+	inMixedKatakana: {katakana: inMixedKatakana, extension: inMixedKatakana, connector: afterWordConnector},
 }
 
-func (state wordState) accept() (TokenType, bool) {
+type action uint8
+
+const (
+	actionNone action = iota
+	actionIgnore
+	actionEmit
+)
+
+type match struct {
+	action action
+	end    Cursor
+	offset int
+	typ    TokenType
+}
+
+func (state wordState) accept() (action, TokenType) {
 	switch state {
-	case inLetters, inMixedDigits:
-		return TokenAlphanum, true
-	case inNumber:
-		return TokenNum, true
+	case inLetters, inHebrew, afterHebrewQuote, inMixedDigits, afterWordConnector, inMixedKatakana:
+		return actionEmit, TokenAlphanum
+	case inNumber, afterNumberConnector:
+		return actionEmit, TokenNum
 	case inHan:
-		return TokenIdeographic, true
+		return actionEmit, TokenIdeographic
 	case inHiragana:
-		return TokenHiragana, true
+		return actionEmit, TokenHiragana
 	case inKatakana:
-		return TokenKatakana, true
+		return actionEmit, TokenKatakana
+	case inSoutheastAsian:
+		return actionEmit, TokenSoutheastAsian
 	case inHangul:
-		return TokenHangul, true
+		return actionEmit, TokenHangul
 	default:
-		return 0, false
+		return actionNone, 0
 	}
 }
 
@@ -133,20 +229,41 @@ type standardStream struct {
 	err      error
 }
 
-// StandardTokenizer currently implements the letter, number and CJK subset of UAX #29.
+// StandardTokenizer currently implements Lucene's letter, number, CJK and Southeast Asian rules.
 func StandardTokenizer(r io.Reader) TokenStream {
 	return &standardStream{scanner: NewScanner(r)}
 }
 
 func (s *standardStream) Next() bool {
-	if s.err != nil {
-		return false
-	}
 	sc := s.scanner
-	start := sc.Position()
+	for s.err == nil {
+		start := sc.Position()
+		m := s.longestMatch()
+		if m.action == actionNone {
+			return false
+		}
+		sc.SeekTo(m.end)
+		if m.action == actionEmit {
+			s.token = Token{
+				Term: sc.Text(start, m.end), Type: m.typ, Position: s.position,
+				StartOffset: s.offset, EndOffset: m.offset,
+			}
+			s.position++
+		}
+		s.offset = m.offset
+		sc.DiscardBefore(m.end)
+		if m.action == actionEmit {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *standardStream) longestMatch() match {
+	sc := s.scanner
 	state := initial
 	offset := s.offset
-	var mark Cursor
+	var best match
 	for offset-s.offset < defaultMaxTokenLength {
 		r, err := sc.Next()
 		if err == io.EOF {
@@ -154,42 +271,26 @@ func (s *standardStream) Next() bool {
 		}
 		if err != nil {
 			s.err = err
-			return false
+			return match{}
 		}
 		offset += utf16.RuneLen(r)
 		if offset-s.offset > defaultMaxTokenLength {
 			break
 		}
-		next := transitions[state][classify(r)]
-		if next == dead {
-			if state != initial {
-				break
-			}
-			// Skip delimiters without retaining an unbounded prefix.
-			start = sc.Position()
-			sc.DiscardBefore(start)
-			s.offset = offset
-			continue
+		// The last Lucene rule ignores exactly one code point. A real
+		// token wins even at equal length, so record this fallback first.
+		if state == initial {
+			best = match{action: actionIgnore, end: sc.Position(), offset: offset}
 		}
-		state = next
-		if typ, ok := state.accept(); ok {
-			mark = sc.Position()
-			s.token.Type = typ
-			s.token.EndOffset = offset
+		state = transitions[state][classify(r, state == initial)]
+		if state == dead {
+			break
+		}
+		if a, typ := state.accept(); a != actionNone {
+			best = match{action: a, end: sc.Position(), offset: offset, typ: typ}
 		}
 	}
-	if state == initial {
-		return false
-	}
-	// Every live path out of initial has already visited an accepting state.
-	sc.SeekTo(mark)
-	s.token.Term = sc.Text(start, mark)
-	s.token.StartOffset = s.offset
-	s.token.Position = s.position
-	s.position++
-	s.offset = s.token.EndOffset
-	sc.DiscardBefore(mark)
-	return true
+	return best
 }
 
 func (s *standardStream) Token() Token { return s.token }
