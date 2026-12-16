@@ -20,6 +20,7 @@ func NewRegistry() *Registry {
 		},
 		filters: map[string]TokenFilter{"lowercase": LowercaseFilter},
 		analyzers: map[string]Analyzer{
+			"standard":   {Tokenizer: StandardTokenizer, Filters: []TokenFilter{LowercaseFilter}},
 			"whitespace": {Tokenizer: WhitespaceTokenizer},
 		},
 	}

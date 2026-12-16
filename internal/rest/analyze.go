@@ -57,8 +57,10 @@ func (s *Server) analyze(c *echo.Context) error {
 		analyzer, err = s.analysis.Analyzer(*req.Analyzer)
 	case req.Tokenizer != nil:
 		analyzer, err = s.analysis.Build(*req.Tokenizer, req.Filter)
+	case req.Filter != nil:
+		return illegalArgument("filter requires a tokenizer")
 	default:
-		return illegalArgument("specify analyzer or tokenizer; the default standard analyzer is not implemented")
+		analyzer, err = s.analysis.Analyzer("standard")
 	}
 	if err != nil {
 		return illegalArgument(err.Error())

@@ -8,6 +8,12 @@ import (
 
 func TestRegistry(t *testing.T) {
 	r := NewRegistry()
+	standard, err := r.Analyzer("standard")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkTokens(t, standard.Analyze(strings.NewReader("The Main.GO!")),
+		Token{"the", 0, 0, 3, TokenAlphanum}, Token{"main.go", 1, 4, 11, TokenAlphanum})
 	named, err := r.Analyzer("whitespace")
 	if err != nil {
 		t.Fatal(err)

@@ -13,10 +13,27 @@ import (
 
 func TestAnalyzeIntegration(t *testing.T) {
 	es := newTestClient(t)
+	const standard = `{"tokens":[
+		{"token":"hello","start_offset":0,"end_offset":5,"type":"<ALPHANUM>","position":0},
+		{"token":"world","start_offset":6,"end_offset":11,"type":"<ALPHANUM>","position":1},
+		{"token":"中","start_offset":12,"end_offset":13,"type":"<IDEOGRAPHIC>","position":2},
+		{"token":"国","start_offset":13,"end_offset":14,"type":"<IDEOGRAPHIC>","position":3},
+		{"token":"👋","start_offset":15,"end_offset":17,"type":"<EMOJI>","position":4}
+	]}`
 	for _, tc := range []struct {
 		body string
 		want string
 	}{
+		{`{"text":"Hello WORLD 中国 👋"}`, standard},
+		{`{"analyzer":"standard","text":"Hello WORLD 中国 👋"}`, standard},
+		{`{"tokenizer":"standard","text":"Hello!"}`,
+			`{"tokens":[{"token":"Hello","start_offset":0,"end_offset":5,"type":"<ALPHANUM>","position":0}]}`},
+		{`{"tokenizer":"standard","filter":["lowercase"],"text":"Go 👩🏽‍💻 1️⃣!"}`,
+			`{"tokens":[
+				{"token":"go","start_offset":0,"end_offset":2,"type":"<ALPHANUM>","position":0},
+				{"token":"👩🏽‍💻","start_offset":3,"end_offset":10,"type":"<EMOJI>","position":1},
+				{"token":"1️⃣","start_offset":11,"end_offset":14,"type":"<EMOJI>","position":2}
+			]}`},
 		{`{"tokenizer":"standard","text":"ภาษาไทย"}`,
 			`{"tokens":[{"token":"ภาษาไทย","start_offset":0,"end_offset":7,"type":"<SOUTHEAST_ASIAN>","position":0}]}`},
 		{`{"tokenizer":"standard","text":"中あカナ한글"}`,
@@ -60,7 +77,7 @@ func TestAnalyzeValidation(t *testing.T) {
 		return rec
 	}
 	for _, body := range []string{
-		"", `{}`, `{}{}`, `{"analyzer":"whitespace"}`, `{"text":"Go"}`,
+		"", `{}`, `{}{}`, `{"analyzer":"whitespace"}`, `{"text":"Go","filter":["lowercase"]}`,
 		`{"text":42,"analyzer":"whitespace"}`,
 		`{"text":"Go","analyzer":"unknown"}`,
 		`{"text":"Go","tokenizer":"unknown"}`,
